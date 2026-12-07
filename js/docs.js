@@ -254,8 +254,8 @@ function docRegSP2B(c) {
 
 /* ---------------------------------------------------------------- 8. Rekap Belanja Modal */
 function bastOf(m) { return m.bast || (m.inv && m.po ? m.inv + '/BAST/' + m.po : ''); }
-function ntpnOf(p) { return p.ntpn || (p.inv && p.po ? p.inv + '/INV/' + p.po : ''); }
-function uraianPfk(p) { const u = String(p.uraian || '').trim(); return /nomor pesanan$/i.test(u) && p.po ? u + ' ' + p.po : u; }
+function ntpnOf(p) { return p.ntpn || (p.siplah !== false && p.inv && p.po ? p.inv + '/INV/' + p.po : ''); }
+function uraianPfk(p) { const u = String(p.uraian || '').trim(); return p.siplah !== false && /nomor pesanan$/i.test(u) && p.po ? u + ' ' + p.po : u; }
 function docModal(c) {
   const items = jget(c.t, 'modal_json', []), tw = Math.ceil(c.bl / 3), pb = resolvePejabat('Pengurus Barang', c.t.dana, c.th, c.bl) || { nama: '…………………………', pakai_nip: 'Tidak' };
   const tot = {}; KIB.forEach(k => { tot[k.k] = 0; }); items.forEach(m => { tot[m.kib || 'B'] += num(m.harga); });

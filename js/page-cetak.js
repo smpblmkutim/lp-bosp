@@ -30,12 +30,13 @@ const CetakPage = (() => {
     const sel = DOCS.filter(d => S.docs.has(d.id));
     const docsHtml = sel.map(d => '<div class="paper-shadow mx-auto" style="width:max-content">' + DOC_FN[d.id](c) + '</div>').join('');
 
-    el.innerHTML = '<div class="flex flex-col lg:flex-row lg:items-stretch min-h-[calc(100vh-64px)]">' +
-      '<aside class="lg:w-[360px] shrink-0 bg-background lg:border-r border-border p-md flex flex-col gap-md">' +
+    // Laptop: panel kiri & pratinjau punya gulir masing-masing (panel tidak ikut tergulir saat pratinjau digulir)
+    el.innerHTML = '<div class="flex flex-col lg:flex-row lg:h-[calc(100vh-64px)] lg:overflow-hidden">' +
+      '<aside class="lg:w-[360px] shrink-0 bg-background lg:border-r border-border p-md flex flex-col gap-md lg:overflow-y-auto">' +
         '<div class="card p-md flex flex-col gap-md"><h2 class="card-h">Paket Laporan</h2>' +
           '<label class="field field-sm"><span>Bulan</span><select data-c="id" class="input">' + list.map(x => '<option value="' + x.id + '"' + (x.id === t.id ? ' selected' : '') + '>' + BULAN[x.bulan - 1] + ' ' + x.tahun + (x.status === 'Final' ? '' : ' (Draf)') + '</option>').join('') + '</select></label>' +
           (t.status !== 'Final' ? '<div class="alert-warning">' + ic('alert') + '<span class="flex-1">Data bulan ini masih <b>Draf</b>. <a href="#/impor/edit/' + t.id + '" class="underline font-semibold">Lengkapi</a></span></div>' : '') +
-          (modalBad ? '<div class="alert-error">' + ic('xCircle') + '<span class="flex-1">Rekap Belanja Modal (' + fmt(modalTotal(jget(t, 'modal_json', []))) + ') belum sama dengan Belanja Modal SPTJM (' + fmt(t.modal) + '). <a href="#/rincian/' + t.id + '" class="underline font-semibold">Lengkapi rincian</a></span></div>' : '') +
+          (modalBad ? '<div class="alert-error">' + ic('xCircle') + '<span class="flex-1">Rekap Belanja Modal (' + fmt(modalTotal(jget(t, 'modal_json', []))) + ') belum sama dengan Belanja Modal SPTJM (' + fmt(t.modal) + '). <a href="#/modal/' + t.id + '" class="underline font-semibold">Lengkapi Rekap Modal</a></span></div>' : '') +
           '<div class="bg-surface-subtle border border-border rounded-md p-sm text-label-sm leading-relaxed"><b>Tanggal TTD:</b> ' + c.hari + ', ' + c.tglF + '<br><b>No. SP2B:</b> <span class="font-mono text-[11px]">' + esc(c.nomorSP2B) + '</span><br><b>No. SPTJM:</b> <span class="font-mono text-[11px]">' + esc(c.nomorSPTJM) + '</span></div>' +
           '<div class="flex flex-col gap-xs"><div class="flex items-center justify-between"><span class="text-label-sm text-on-surface-muted">Dokumen dalam paket (' + sel.length + ')</span><button type="button" class="text-label-sm text-primary font-semibold" data-act="all">' + (sel.length === DOCS.length ? 'Kosongkan' : 'Pilih semua') + '</button></div>' +
             DOCS.map(d => '<label class="flex items-center justify-between gap-sm py-1 ' + (d.id === 'modal' && modalBad ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer') + '"' + (d.id === 'modal' && modalBad ? ' title="Total Rekap Modal belum sama dengan SPTJM"' : '') + '><span class="flex items-center gap-sm min-w-0"><input type="checkbox" data-doc="' + d.id + '"' + (S.docs.has(d.id) ? ' checked' : '') + (d.id === 'modal' && modalBad ? ' disabled' : '') + ' class="w-4 h-4 rounded-sm border-border text-primary focus:ring-primary/30"><span class="text-body-sm truncate">' + d.nama + '</span></span>' +
@@ -43,13 +44,18 @@ const CetakPage = (() => {
           '<div class="flex items-center justify-between gap-sm pt-xs border-t border-border"><span class="text-label-sm">Kertas:</span><div class="seg"><button type="button" data-paper="A4" class="' + (S.paper === 'A4' ? 'on' : '') + '">A4</button><button type="button" data-paper="F4" class="' + (S.paper === 'F4' ? 'on' : '') + '">F4</button></div></div>' +
           '<div class="bg-status-final-bg/50 border border-accent-teal/30 rounded-md p-sm flex flex-col gap-xs"><span class="text-label-sm font-semibold text-status-final-text">Sumber Data Periodik</span>' + used + '</div>' +
           '<div class="flex flex-col gap-sm pt-xs"><button type="button" class="btn-primary w-full h-11" data-act="print">' + ic('printer') + 'Cetak Semua</button><button type="button" class="btn-outline w-full" data-act="pdf">' + ic('download', 'w-4 h-4 text-primary') + 'Simpan PDF</button>' +
-          '<a href="#/rincian/' + t.id + '" class="btn-ghost w-full">' + ic('receipt') + 'Modal &amp; Pajak (BKU)</a><a href="#/impor/edit/' + t.id + '" class="btn-ghost w-full">' + ic('pencil') + 'Ubah data bulan ini</a></div></div></aside>' +
-      '<main class="flex-1 min-w-0 bg-preview-canvas p-md lg:p-xl relative overflow-hidden">' +
-        (sel.length ? '<div id="canvas" class="flex flex-col gap-lg items-center overflow-x-auto pb-16 paper-' + S.paper.toLowerCase() + '"><div id="zoomer" class="flex flex-col gap-lg">' + docsHtml + '</div></div>'
-          : '<p class="text-center text-on-surface-muted mt-xl">Pilih minimal satu dokumen.</p>') +
-        '<div class="sticky bottom-20 lg:bottom-md mx-auto w-max bg-surface border border-border rounded-full px-md py-1.5 paper-shadow flex items-center gap-md text-label-sm z-10">' +
-          '<button type="button" data-zoom="-0.1" class="w-7 h-7 rounded-full hover:bg-surface-subtle font-bold" aria-label="Perkecil">−</button><span id="zoom-val" class="font-semibold tabular-nums w-10 text-center"></span><button type="button" data-zoom="0.1" class="w-7 h-7 rounded-full hover:bg-surface-subtle font-bold" aria-label="Perbesar">+</button>' +
-          '<span class="h-4 w-px bg-border"></span><span class="font-semibold tabular-nums text-on-surface-muted">' + sel.length + ' dokumen</span></div>' +
+          '<div class="grid grid-cols-2 gap-sm"><a href="#/modal/' + t.id + '" class="btn-ghost btn-sm w-full">' + ic('receipt') + 'Rekap Modal</a><a href="#/pfk/' + t.id + '" class="btn-ghost btn-sm w-full">' + ic('receipt') + 'Rekap PFK</a></div><a href="#/impor/edit/' + t.id + '" class="btn-ghost w-full">' + ic('pencil') + 'Ubah data bulan ini</a></div></div></aside>' +
+      '<main class="flex-1 min-w-0 bg-preview-canvas flex flex-col lg:h-full">' +
+        '<div class="shrink-0 flex flex-wrap items-center justify-between gap-sm px-md py-sm bg-surface border-b border-border text-label-sm">' +
+          '<div class="flex items-center gap-xs"><button type="button" data-zoom="-0.1" class="btn-outline btn-sm w-9 !px-0 text-title-md" aria-label="Perkecil" title="Perkecil (Ctrl + gulir)">−</button>' +
+          '<input type="range" id="zoom-range" min="25" max="200" step="5" class="w-28 sm:w-40 accent-primary" aria-label="Zoom">' +
+          '<button type="button" data-zoom="0.1" class="btn-outline btn-sm w-9 !px-0 text-title-md" aria-label="Perbesar" title="Perbesar (Ctrl + gulir)">+</button>' +
+          '<span id="zoom-val" class="font-semibold tabular-nums w-12 text-center"></span></div>' +
+          '<div class="flex items-center gap-xs"><button type="button" data-fit="w" class="btn-ghost btn-sm">Pas lebar</button><button type="button" data-fit="100" class="btn-ghost btn-sm">100%</button>' +
+          '<span class="h-4 w-px bg-border mx-xs"></span><span class="font-semibold tabular-nums text-on-surface-muted">' + sel.length + ' dokumen</span></div></div>' +
+        '<div id="canvas" class="flex-1 overflow-auto h-[72vh] lg:h-auto overscroll-contain touch-pan-x touch-pan-y">' +
+        (sel.length ? '<div class="min-w-full w-max p-md lg:p-xl"><div id="zoomer" class="flex flex-col gap-lg items-center paper-' + S.paper.toLowerCase() + '">' + docsHtml + '</div></div>'
+          : '<p class="text-center text-on-surface-muted mt-xl">Pilih minimal satu dokumen.</p>') + '</div>' +
       '</main></div>';
 
     applyZoom(!S.userZoom);
@@ -57,7 +63,16 @@ const CetakPage = (() => {
     $$('[data-doc]', el).forEach(cb => cb.onchange = () => { cb.checked ? S.docs.add(cb.dataset.doc) : S.docs.delete(cb.dataset.doc); render(); });
     $('[data-act="all"]', el).onclick = () => { S.docs = sel.length === DOCS.length ? new Set() : new Set(DOCS.filter(d => !(d.id === 'modal' && modalBad)).map(d => d.id)); render(); };
     $$('[data-paper]', el).forEach(b => b.onclick = () => { S.paper = b.dataset.paper; render(); });
-    $$('[data-zoom]', el).forEach(b => b.onclick = () => { S.userZoom = true; S.zoom = Math.max(0.3, Math.min(1.5, (S.zoom || 1) + +b.dataset.zoom)); applyZoom(); });
+    $$('[data-zoom]', el).forEach(b => b.onclick = () => setZoom((S.zoom || 1) + +b.dataset.zoom));
+    $('#zoom-range', el).oninput = e => setZoom(+e.target.value / 100);
+    $$('[data-fit]', el).forEach(b => b.onclick = () => { if (b.dataset.fit === '100') setZoom(1); else { S.userZoom = false; applyZoom(true); } });
+    const cv = $('#canvas', el);
+    // Ctrl + gulir (laptop) dan cubit dua jari (HP) untuk zoom
+    cv.addEventListener('wheel', e => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); setZoom((S.zoom || 1) * (e.deltaY < 0 ? 1.1 : 0.9)); }, { passive: false });
+    let pinch = null;
+    cv.addEventListener('touchstart', e => { if (e.touches.length === 2) pinch = { d: dist(e.touches), z: S.zoom || 1 }; }, { passive: true });
+    cv.addEventListener('touchmove', e => { if (pinch && e.touches.length === 2) { e.preventDefault(); setZoom(pinch.z * dist(e.touches) / pinch.d); } }, { passive: false });
+    cv.addEventListener('touchend', () => { pinch = null; });
     const doPrint = (pdf) => {
       if (!sel.length) { toast('Pilih minimal satu dokumen.', 'warning'); return; }
       if (c.missing.length) toast('Perhatian: ' + c.missing.join(', ') + ' belum diatur.', 'warning', 5000);
@@ -68,14 +83,25 @@ const CetakPage = (() => {
     $('[data-act="pdf"]', el).onclick = () => doPrint(true);
   }
 
+  function dist(t) { return Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) || 1; }
+  function setZoom(z) {
+    const cv = $('#canvas', el), old = S.zoom || 1;
+    S.userZoom = true; S.zoom = Math.max(0.25, Math.min(2, Math.round(z * 100) / 100));
+    // pertahankan titik tengah tampilan saat zoom
+    const cx = (cv.scrollLeft + cv.clientWidth / 2) / old, cy = (cv.scrollTop + cv.clientHeight / 2) / old;
+    applyZoom();
+    cv.scrollLeft = cx * S.zoom - cv.clientWidth / 2; cv.scrollTop = cy * S.zoom - cv.clientHeight / 2;
+  }
   function applyZoom(auto) {
     const z = $('#zoomer', el), cv = $('#canvas', el); if (!z) return;
     if (auto || !S.zoom) {
       const wide = DOCS.some(d => S.docs.has(d.id) && d.land) ? (S.paper === 'F4' ? 1250 : 1123) : (S.paper === 'F4' ? 815 : 794);
-      S.zoom = Math.min(1, Math.max(0.3, (cv.clientWidth - 8) / wide));
+      const pad = innerWidth >= 1024 ? 64 : 32;
+      S.zoom = Math.min(1, Math.max(0.25, (cv.clientWidth - pad) / wide));
     }
     z.style.zoom = S.zoom;
     $('#zoom-val', el).textContent = Math.round(S.zoom * 100) + '%';
+    const r = $('#zoom-range', el); if (r) r.value = Math.round(S.zoom * 100);
   }
 
   return { title: 'Cetak Laporan', filters: true, show(node, p) { el = node; if (p[0]) { const t = trxById(p[0]); if (t) { S.id = t.id; if (t.dana !== AppState.dana) setDana(t.dana); if (+t.tahun !== AppState.tahun) setTahun(+t.tahun); } } render(); } };

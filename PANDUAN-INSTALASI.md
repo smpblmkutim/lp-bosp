@@ -84,13 +84,16 @@ Data contoh sekolah sudah terisi dari berkas yang Bapak kirim, tinggal diperiksa
 ## Rekap Belanja Modal & Rekapitulasi PFK (NTPN) dari BKU
 
 1. Unduh **BKU** bulan tersebut dari ARKAS (PDF).
-2. Unggah di halaman **Impor SPTJM** (kotak *Cek dengan BKU*) atau di menu **Modal & Pajak**. Hasilnya:
+2. Unggah di halaman **Impor SPTJM** (kotak *Cek dengan BKU*), atau di menu **Rekap Modal** / **Rekap PFK / NTPN**. Hasilnya:
    - Angka BKU dicocokkan dengan SPTJM (saldo awal, penerimaan, belanja pegawai/operasional/modal, saldo akhir, bank, tunai). Angka yang berbeda ditandai merah.
    - Rincian belanja (pegawai, operasional, modal per KIB) terisi otomatis.
    - Daftar barang modal (kode rekening 5.2.x) dan setoran pajak (baris "Setor …") disiapkan.
-3. Di menu **Modal & Pajak**, lengkapi data yang tidak ada di BKU: merk, type, ukuran, bahan, tanggal SPB/BATB, **nomor pesanan (PO…)**, dan **nomor invoice**. Nomor BAST (`invoice/BAST/PO`) dan NTPN (`invoice/INV/PO`) terbentuk otomatis; nomor pesanan yang diisi di Rekap Modal ikut terisi di PFK.
-4. **Total Rekap Belanja Modal wajib sama dengan Belanja Modal di SPTJM.** Bila berbeda, Rekap Modal tidak bisa dicetak sampai diperbaiki.
-5. Isi **Pengurus Barang** di *Pengaturan → Pejabat* (penanda tangan Rekap Modal) dan **Kecamatan** di *Profil Sekolah*.
+3. Di menu **Rekap Modal**, lengkapi data yang tidak ada di BKU: merk, type, ukuran, bahan, tanggal SPB/BATB, **nomor pesanan (PO…)**, dan **nomor invoice**. Nomor BAST (`invoice/BAST/PO`) dan NTPN (`invoice/INV/PO`) terbentuk otomatis; nomor pesanan yang diisi di Rekap Modal ikut terisi di PFK.
+4. Di menu **Rekap PFK / NTPN**, pilih jenis setiap setoran:
+   - **Belanja SIPLah**: E-Billing = "Belanja Siplah", NTPN = `invoice/INV/nomor pesanan` (otomatis).
+   - **Non-SIPLah** (PPh 21, PPh 23, PPN non-SIPLah, dll.): isi **Kode Billing** (15 digit) dan **NTPN** (16 karakter) dari bukti setor. Uraian diambil dari BKU apa adanya, misalnya "Setor PPh 23 Konsumsi Rapat …".
+5. **Total Rekap Belanja Modal wajib sama dengan Belanja Modal di SPTJM.** Bila berbeda, Rekap Modal tidak bisa dicetak sampai diperbaiki.
+6. Isi **Pengurus Barang** di *Pengaturan → Pejabat* (penanda tangan Rekap Modal) dan **Kecamatan** di *Profil Sekolah*.
 
 ## Pasang di HP / laptop seperti aplikasi
 
@@ -107,6 +110,7 @@ Data contoh sekolah sudah terisi dari berkas yang Bapak kirim, tinggal diperiksa
   git push
   ```
   Pengguna akan melihat tulisan **"Versi baru tersedia → Muat ulang"**.
+- Di **Cetak Laporan**, perbesar/perkecil pratinjau dengan tombol − / +, penggeser, **Ctrl + gulir mouse**, atau cubit dua jari di HP. "Pas lebar" mengembalikan ukuran otomatis.
 - Mengganti URL server di `js/config.js` **tidak perlu** menaikkan versi; perubahan langsung berlaku.
 
 ## Bila ada masalah

@@ -85,7 +85,7 @@ function analyzeBku(bku) {
     if (/^Saldo Bank Bulan/i.test(u)) { S.bankAwal += r.terima; return; }
     if (/^Saldo Tunai Bulan/i.test(u)) { S.tunaiAwal += r.terima; return; }
     if (/^(Tarik Tunai|Pergeseran|Setor Tunai|Bunga Bank|Pajak Bunga)/i.test(u)) return;
-    if (/^Terima\b/i.test(u) && r.rek && r.terima) { S.pajakTerima += r.terima; return; }        // pungutan pajak (PFK) masuk
+    if (/^Terima\b/i.test(u) && r.terima && (r.rek || /\b(PPN|PPh|Pajak)\b/i.test(u))) { S.pajakTerima += r.terima; return; }   // pungutan pajak (PFK) masuk
     if (/^Setor\b/i.test(u) && r.keluar) { S.pajakSetor += r.keluar; pfk.push(pfkFrom(r, idx)); return; }
     if (/^5\./.test(r.rek) && r.keluar) {
       belanja.push(Object.assign({ idx }, r));
@@ -104,9 +104,18 @@ function analyzeBku(bku) {
   S.sisa = bku.closing.saldo !== undefined ? bku.closing.saldo : (bku.rows.length ? bku.rows[bku.rows.length - 1].saldo : 0);
   S.bank = bku.closing.bank; S.tunai = bku.closing.tunai;
   // hubungkan setoran pajak dengan belanja terkait (rekening sama, setelah setoran) → No. BKU & nama barang
+  const words = t => String(t || '').toLowerCase().replace(/\(.*?\)/g, ' ').split(/[^a-z0-9]+/).filter(w => w.length > 2 && !/^(setor|terima|ppn|pph|pajak|belanja|transaksi|siplah|pengadaan)$/.test(w));
   pfk.forEach(p => {
-    const b = belanja.filter(x => x.rek === p.rek && x.idx > p._idx).sort((a, z) => a.idx - z.idx)[0] || belanja.filter(x => x.rek === p.rek).pop();
-    if (b) { p.bukti = b.bukti; p.barang = namaBarang(b.uraian); p.uraian = 'Setor ' + p.jenis + ' Belanja ' + p.barang + (p.siplah ? ' sesuai belanja siplah nomor pesanan ' : ''); }
+    // Cari belanja asal pajak: rekening sama (bila ada), kemiripan uraian, lalu yang paling dekat sebelumnya.
+    const pw = words(p.uraian_bku);
+    const cand = belanja.filter(x => !p.rek || x.rek === p.rek);
+    const score = x => { const xw = words(x.uraian); const same = pw.filter(w => xw.includes(w)).length; const d = x.idx - p._idx; return same * 10 - (d < 0 ? -d : d + 0.5) * (p.siplah ? 0.1 : 1); };
+    const b = (cand.length ? cand : belanja).slice().sort((a, z) => score(z) - score(a))[0];
+    if (b) {
+      p.bukti = b.bukti; p.barang = namaBarang(b.uraian);
+      if (p.siplah) p.uraian = 'Setor ' + p.jenis + ' Belanja ' + p.barang + ' sesuai belanja siplah nomor pesanan';
+    }
+    if (!p.siplah) p.uraian = String(p.uraian_bku || '').replace(/\s*\(Transaksi.*?\)\s*/i, ' ').trim();   // Non-SIPLah: uraian setoran dari BKU apa adanya
     delete p._idx;
   });
   return { S, modal, pfk };
@@ -133,7 +142,7 @@ function mergeItems(oldList, newList, manualKeys) {
   }).concat((oldList || []).filter(o => o.manual && !newList.find(n => n.key === o.key)));
 }
 const MODAL_MANUAL = ['nama', 'jumlah', 'kib', 'tgl_spb', 'po', 'inv', 'tgl_batb', 'bast', 'merk', 'penulis', 'type', 'ukuran', 'bahan'];
-const PFK_MANUAL = ['uraian', 'jenis', 'pusat', 'ebilling', 'ntpn', 'po', 'inv', 'bukti', 'barang'];
+const PFK_MANUAL = ['uraian', 'jenis', 'pusat', 'siplah', 'ebilling', 'ntpn', 'po', 'inv', 'bukti', 'barang'];
 
 /** Bandingkan ringkasan BKU dengan angka laporan (SPTJM). */
 function bkuChecks(S, t) {
