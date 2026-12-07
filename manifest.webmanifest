@@ -1,11 +1,11 @@
 {
-  "id": "./?app=lp-bosp",
+  "id": "/lp-bosp/",
   "name": "LP-BOSP — Laporan Pertanggungjawaban Dana BOSP",
   "short_name": "LP-BOSP",
   "description": "Susun SP2B, SPTJM, Rekapitulasi, LRA, Register Kas, dan BA Pemeriksaan Kas dari SPTJM ARKAS.",
   "lang": "id",
   "dir": "ltr",
-  "start_url": "./?app=lp-bosp",
+  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "display_override": [
