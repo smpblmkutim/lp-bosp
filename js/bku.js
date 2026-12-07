@@ -1,0 +1,158 @@
+/* ============================================================================
+   bku.js — membaca Buku Kas Umum (BKU) ARKAS (PDF) untuk:
+   1) memeriksa ulang angka SPTJM (saldo awal, penerimaan, belanja per jenis, sisa, bank, tunai)
+   2) mengisi otomatis rincian belanja (pegawai/operasional/modal + rincian modal per KIB)
+   3) menyiapkan daftar Rekap Belanja Modal dan Rekapitulasi PFK (pajak/NTPN)
+   ========================================================================== */
+const KIB = [
+  { k: 'A', nama: 'KIB A Tanah', pre: '5.2.01' },
+  { k: 'B', nama: 'KIB B Peralatan Mesin', pre: '5.2.02' },
+  { k: 'C', nama: 'KIB C Gedung dan Bangunan', pre: '5.2.03' },
+  { k: 'D', nama: 'KIB D Jalan Irigasi dan Jaringan', pre: '5.2.04' },
+  { k: 'E', nama: 'KIB E Aset Tetap Lainnya', pre: '5.2.05' },
+  { k: 'F', nama: 'KIB F KDP', pre: '5.2.06' }
+];
+function kibOf(rek) { const r = KIB.find(x => String(rek || '').indexOf(x.pre) === 0); return r ? r.k : 'B'; }
+const DATE_RE = /^\d{2}-\d{2}-\d{4}$/, NUM_RE = /^\d{1,3}(\.\d{3})*$|^0$/;
+
+async function readBkuPdf(file) {
+  await loadScript(PDFJS_URL);
+  window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_URL.replace('pdf.min.js', 'pdf.worker.min.js');
+  const pdf = await window.pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+  const pages = [];
+  for (let p = 1; p <= pdf.numPages; p++) {
+    const page = await pdf.getPage(p), vp = page.getViewport({ scale: 1 });
+    const tc = await page.getTextContent();
+    pages.push(tc.items.filter(i => (i.str || '').trim()).map(i => ({ s: i.str.trim(), x: i.transform[4], w: i.width || 0, y: vp.height - i.transform[5] })));
+  }
+  return parseBkuPages(pages);
+}
+
+/** Pisahkan baris transaksi memakai baris nomor kolom "1 2 3 … 8" di kepala tabel tiap halaman. */
+function parseBkuPages(pages) {
+  const all = pages.flat(), text = all.map(i => i.s).join(' ');
+  let cols = null;
+  const rows = [], closing = {};
+  pages.forEach(items => {
+    // kepala kolom: item "1".."8" pada y yang sama
+    const ones = items.filter(i => i.s === '1');
+    for (const one of ones) {
+      const same = items.filter(i => Math.abs(i.y - one.y) < 2 && /^[1-8]$/.test(i.s));
+      if (same.length >= 8) { cols = { y: one.y, c: {} }; same.forEach(i => { cols.c[i.s] = i.x + i.w / 2; }); break; }
+    }
+    if (!cols) return;
+    const c = cols.c, top = ones.length ? Math.max(...items.filter(i => Math.abs(i.y - cols.y) < 2).map(i => i.y)) : 0;
+    const jumlah = items.find(i => i.s === 'Jumlah' && i.x > c['4'] && i.x < c['6']);
+    const bottom = jumlah ? jumlah.y - 3 : Math.max(...items.map(i => i.y)) - 25;
+    const body = items.filter(i => i.y > top + 2 && i.y < bottom);
+    const anchors = body.filter(i => DATE_RE.test(i.s) && Math.abs(i.x + i.w / 2 - c['1']) < 30).sort((a, b) => a.y - b.y);
+    const uraianX = c['4'] + 18, amountX = (c['5'] + c['6']) / 2;
+    const groups = anchors.map(a => ({ a, items: [] }));
+    body.forEach(i => {
+      if (anchors.includes(i) || !groups.length) return;
+      let g = groups[0], d = Infinity;
+      groups.forEach(x => { const dd = Math.abs(x.a.y - i.y); if (dd < d) { d = dd; g = x; } });
+      g.items.push(i);
+    });
+    groups.forEach(g => {
+      const its = g.items.slice().sort((a, b) => a.y - b.y || a.x - b.x);
+      const near = (i, k) => Math.abs(i.x + i.w / 2 - c[k]);
+      const left = its.filter(i => i.x < uraianX);
+      const pick = k => left.filter(i => ['2', '3', '4'].reduce((best, kk) => near(i, kk) < near(i, best) ? kk : best, '2') === k).map(i => i.s).join('');
+      const nums = its.filter(i => i.x >= amountX && NUM_RE.test(i.s)).sort((a, b) => a.x - b.x).slice(-3);
+      const uraian = its.filter(i => i.x >= uraianX && i.x < amountX).map(i => i.s).join(' ').replace(/\s+/g, ' ').trim();
+      const v = nums.map(n => +n.s.replace(/\./g, ''));
+      rows.push({ tgl: g.a.s, kegiatan: pick('2'), rek: pick('3'), bukti: pick('4'), uraian, terima: v.length === 3 ? v[0] : 0, keluar: v.length === 3 ? v[1] : 0, saldo: v.length ? v[v.length - 1] : 0 });
+    });
+    // penutupan buku
+    const lab = (re) => items.find(i => re.test(i.s));
+    const val = (l) => { if (!l) return undefined; const m = items.filter(i => Math.abs(i.y - l.y) < 2 && /Rp/.test(i.s)).map(i => i.s.match(/Rp\.?\s*([\d.]+)/)).find(Boolean); return m ? +m[1].replace(/\./g, '') : undefined; };
+    const sb = val(lab(/Saldo Buku Kas Umum/i)), bk = val(lab(/^-?\s*Saldo Bank$/i)), tn = val(lab(/Saldo Kas Tunai/i));
+    if (sb !== undefined) closing.saldo = sb; if (bk !== undefined) closing.bank = bk; if (tn !== undefined) closing.tunai = tn;
+  });
+  const pm = text.match(/BULAN\s*:\s*([A-Za-z]+)\s+TAHUN\s*:\s*(\d{4})/i);
+  const sd = text.match(/Sumber Dana\s*:?\s*:\s*([^:]+?)(?=\s+\d|\s+TANGGAL|$)/i) || text.match(/:\s*(BOSP?[^:]*?)\s+TANGGAL/i);
+  const bIdx = pm ? BULAN.findIndex(b => b.toLowerCase() === pm[1].toLowerCase()) : -1;
+  return { rows, closing, bulan: bIdx > -1 ? bIdx + 1 : 0, tahun: pm ? +pm[2] : 0, sumber: sd ? sd[1].trim() : '' };
+}
+
+/** Kelompokkan baris BKU → ringkasan angka, daftar belanja modal, daftar setoran pajak (PFK). */
+function analyzeBku(bku) {
+  const S = { bankAwal: 0, tunaiAwal: 0, terima: 0, pegawai: 0, operasional: 0, modal: 0, modal_pm: 0, modal_atl: 0, modal_gb: 0, kib: {}, pajakTerima: 0, pajakSetor: 0 };
+  const modal = [], pfk = [], belanja = [];
+  bku.rows.forEach((r, idx) => {
+    const u = r.uraian;
+    if (/^Saldo Bank Bulan/i.test(u)) { S.bankAwal += r.terima; return; }
+    if (/^Saldo Tunai Bulan/i.test(u)) { S.tunaiAwal += r.terima; return; }
+    if (/^(Tarik Tunai|Pergeseran|Setor Tunai|Bunga Bank|Pajak Bunga)/i.test(u)) return;
+    if (/^Terima\b/i.test(u) && r.rek && r.terima) { S.pajakTerima += r.terima; return; }        // pungutan pajak (PFK) masuk
+    if (/^Setor\b/i.test(u) && r.keluar) { S.pajakSetor += r.keluar; pfk.push(pfkFrom(r, idx)); return; }
+    if (/^5\./.test(r.rek) && r.keluar) {
+      belanja.push(Object.assign({ idx }, r));
+      if (/^5\.1\.01/.test(r.rek)) S.pegawai += r.keluar;
+      else if (/^5\.2/.test(r.rek)) {
+        S.modal += r.keluar; const k = kibOf(r.rek); S.kib[k] = (S.kib[k] || 0) + r.keluar;
+        if (k === 'B') S.modal_pm += r.keluar; else if (k === 'C') S.modal_gb += r.keluar; else S.modal_atl += r.keluar;
+        modal.push(modalFrom(r));
+      } else S.operasional += r.keluar;
+      return;
+    }
+    if (r.terima && !r.rek) S.terima += r.terima;                                                  // penerimaan dana (tahap)
+  });
+  S.saldoAwal = S.bankAwal + S.tunaiAwal;
+  S.keluar = S.pegawai + S.operasional + S.modal;
+  S.sisa = bku.closing.saldo !== undefined ? bku.closing.saldo : (bku.rows.length ? bku.rows[bku.rows.length - 1].saldo : 0);
+  S.bank = bku.closing.bank; S.tunai = bku.closing.tunai;
+  // hubungkan setoran pajak dengan belanja terkait (rekening sama, setelah setoran) → No. BKU & nama barang
+  pfk.forEach(p => {
+    const b = belanja.filter(x => x.rek === p.rek && x.idx > p._idx).sort((a, z) => a.idx - z.idx)[0] || belanja.filter(x => x.rek === p.rek).pop();
+    if (b) { p.bukti = b.bukti; p.barang = namaBarang(b.uraian); p.uraian = 'Setor ' + p.jenis + ' Belanja ' + p.barang + (p.siplah ? ' sesuai belanja siplah nomor pesanan ' : ''); }
+    delete p._idx;
+  });
+  return { S, modal, pfk };
+}
+function namaBarang(u) { return String(u || '').split(/-|:/)[0].trim(); }
+function modalFrom(r) {
+  return { key: r.bukti + '|' + r.rek + '|' + r.keluar, bukti: r.bukti, tgl_bku: r.tgl, rek: r.rek, nama: namaBarang(r.uraian), uraian_bku: r.uraian, jumlah: 1, harga: r.keluar, kib: kibOf(r.rek),
+    tgl_spb: '', po: '', inv: '', tgl_batb: '', bast: '', merk: '', penulis: '', type: '', ukuran: '', bahan: '' };
+}
+function pfkFrom(r, idx) {
+  const u = r.uraian, siplah = /siplah/i.test(u);
+  const jenis = /PPh\s*21/i.test(u) ? 'PPh 21' : /PPh\s*22/i.test(u) ? 'PPh 22' : /PPh\s*23/i.test(u) ? 'PPh 23' : /PPh\s*4/i.test(u) ? 'PPh 4(2)' : /(Pajak Daerah|PB1|Restoran|Hotel|Reklame)/i.test(u) ? 'Pajak Daerah' : 'PPN';
+  return { key: r.tgl + '|' + r.rek + '|' + r.keluar, _idx: idx, tgl_bku: r.tgl, rek: r.rek, bukti: '', barang: '', uraian: u, uraian_bku: u, siplah, jenis, pusat: jenis !== 'Pajak Daerah', nilai: r.keluar,
+    ebilling: siplah ? 'Belanja Siplah' : '', ntpn: '', po: '', inv: '' };
+}
+
+/** Gabungkan hasil BKU baru dengan isian manual yang sudah ada (kunci sama → isian manual dipertahankan). */
+function mergeItems(oldList, newList, manualKeys) {
+  return newList.map(n => {
+    const o = (oldList || []).find(x => x.key === n.key);
+    if (!o) return n;
+    const m = Object.assign({}, n); manualKeys.forEach(k => { if (o[k] !== undefined && o[k] !== '') m[k] = o[k]; });
+    return m;
+  }).concat((oldList || []).filter(o => o.manual && !newList.find(n => n.key === o.key)));
+}
+const MODAL_MANUAL = ['nama', 'jumlah', 'kib', 'tgl_spb', 'po', 'inv', 'tgl_batb', 'bast', 'merk', 'penulis', 'type', 'ukuran', 'bahan'];
+const PFK_MANUAL = ['uraian', 'jenis', 'pusat', 'ebilling', 'ntpn', 'po', 'inv', 'bukti', 'barang'];
+
+/** Bandingkan ringkasan BKU dengan angka laporan (SPTJM). */
+function bkuChecks(S, t) {
+  const c = (label, bku, lap) => ({ label, bku, lap, ok: bku === undefined || num(bku) === num(lap), skip: bku === undefined });
+  return [
+    c('Saldo awal', S.saldoAwal, t.saldo_awal),
+    c('Penerimaan dana', S.terima, t.jml_terima),
+    c('Belanja pegawai', S.pegawai, t.pegawai),
+    c('Belanja operasional', S.operasional, t.operasional),
+    c('Belanja modal', S.modal, t.modal),
+    c('Jumlah belanja', S.keluar, t.jml_keluar),
+    c('Saldo akhir', S.sisa, t.sisa),
+    c('Saldo bank', S.bank, t.bank),
+    c('Saldo kas tunai', S.tunai, t.tunai)
+  ];
+}
+
+/* ---------------------------------------------------------- helper data JSON di transaksi */
+function jget(t, k, d) { if (!t || !t[k]) return d; if (typeof t[k] === 'object') return t[k]; try { return JSON.parse(t[k]); } catch (e) { return d; } }
+function modalTotal(list) { return (list || []).reduce((a, m) => a + num(m.harga), 0); }
+function hargaSatuan(m) { return num(m.jumlah || 1) ? Math.round(num(m.harga) / num(m.jumlah || 1)) : num(m.harga); }
+function pfkTotal(list, pusat) { return (list || []).filter(p => pusat === undefined || !!p.pusat === pusat).reduce((a, p) => a + num(p.nilai), 0); }

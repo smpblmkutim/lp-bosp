@@ -45,6 +45,12 @@ const ImporPage = (() => {
     if (prev) ok(num(prev.sisa) === num(F.saldo_awal), 'Saldo awal = sisa dana bulan lalu (' + rp(prev.sisa) + ')', 'Saldo awal berbeda dengan sisa ' + BULAN[prev.bulan - 1] + ' ' + rp(prev.sisa) + '.', 'warn');
     if (F._read.jml_terima !== undefined) ok(F._read.jml_terima === F.jml_terima, 'Jumlah Penerimaan sesuai ARKAS', 'ARKAS mencatat ' + rp(F._read.jml_terima) + '.', 'warn');
     if (F._read.jml_keluar !== undefined) ok(F._read.jml_keluar === F.jml_keluar, 'Jumlah Pengeluaran sesuai ARKAS', 'ARKAS mencatat ' + rp(F._read.jml_keluar) + '.', 'warn');
+    if (F.bku_json && F.bku_json.S) {
+      const bad = bkuChecks(F.bku_json.S, F).filter(x => !x.ok && !x.skip);
+      ok(!bad.length, 'Angka sesuai dengan BKU', 'Berbeda: ' + bad.map(x => x.label + ' (BKU ' + fmt(x.bku) + ')').join(', ') + '.', 'warn');
+      const mt = modalTotal(jget(F, 'modal_json', []));
+      ok(mt === num(F.modal), 'Total Rekap Belanja Modal = Belanja Modal SPTJM', 'Rekap Modal ' + rp(mt) + ' ≠ SPTJM ' + rp(F.modal) + '.', 'warn');
+    }
     return c;
   }
 
@@ -79,6 +85,9 @@ const ImporPage = (() => {
         '</label>' +
         '<div id="read-status"></div>' +
         (F._thumb ? '<img src="' + F._thumb + '" alt="Pratinjau berkas" class="w-full max-h-72 object-contain border border-border rounded-md bg-surface-subtle">' : '') +
+        '<div class="pt-sm border-t border-border flex flex-col gap-sm"><div class="flex items-center justify-between"><span class="text-label-lg">Cek dengan BKU <span class="text-label-sm text-on-surface-muted font-normal">(opsional)</span></span>' + (F.bku_json ? '<a href="#/rincian/' + (F.id || '') + '" class="text-label-sm text-primary font-semibold' + (F.id ? '' : ' hidden') + '">Modal &amp; Pajak →</a>' : '') + '</div>' +
+          '<label id="bku-drop" class="border-2 border-dashed border-border hover:border-primary rounded-md p-sm bg-surface-subtle/60 flex items-center gap-sm cursor-pointer"><input type="file" id="bku-in" accept="application/pdf" class="sr-only"><span class="w-8 h-8 rounded bg-primary/10 text-primary flex items-center justify-center">' + ic('file') + '</span><span class="text-body-sm"><b>' + (F.bku_json ? 'Ganti BKU' : 'Unggah BKU (PDF)') + '</b><span class="block text-label-sm text-on-surface-muted">Memastikan angka sesuai & mengisi rincian belanja, Rekap Modal, dan PFK</span></span></label>' +
+          '<div id="bku-st"></div>' + (F.bku_json ? bkuCheckHtml(Object.assign({}, F, { jml_terima: num(F.terima1) + num(F.terima2), jml_keluar: num(F.operasi_arkas) + num(F.modal), sisa: num(F.saldo_awal) + num(F.terima1) + num(F.terima2) - num(F.operasi_arkas) - num(F.modal) })) : '') + '</div>' +
         '<p class="text-label-sm text-on-surface-muted">Hanya angka yang diambil dari SPTJM ARKAS (saldo awal, penerimaan, pengeluaran, sisa dana). Identitas sekolah, DPA, SK, dan pejabat diambil dari menu Pengaturan. Anda juga bisa mengisi angka secara manual tanpa file.</p>' +
       '</section>' +
       /* ----- kanan */
@@ -163,6 +172,7 @@ const ImporPage = (() => {
     drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('border-primary'); });
     drop.addEventListener('dragleave', () => drop.classList.remove('border-primary'));
     drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('border-primary'); e.dataTransfer.files[0] && onFile(e.dataTransfer.files[0]); });
+    $('#bku-in', el).onchange = e => e.target.files[0] && onBku(e.target.files[0]);
     $('[data-act="batal"]', el).onclick = () => { F = null; key = ''; history.length > 1 ? history.back() : go('#/data'); };
     $('[data-act="draf"]', el).onclick = e => save('Draf', e.currentTarget);
     $('[data-act="final"]', el).onclick = e => save('Final', e.currentTarget);
@@ -215,6 +225,23 @@ const ImporPage = (() => {
       : '<div class="alert-info">' + ic('checkCircle') + '<span>Semua angka terbaca. Periksa kembali, lalu isi rincian pecahan kas tunai.</span></div>';
   }
 
+  async function onBku(file) {
+    const st = $('#bku-st', el);
+    st.innerHTML = '<div class="alert-info">' + SPIN + '<span>Membaca BKU…</span></div>';
+    try {
+      const bku = await readBkuPdf(file);
+      if (!bku.rows.length) throw new Error('baris transaksi tidak ditemukan — pastikan ini PDF BKU dari ARKAS');
+      const a = analyzeBku(bku), S = a.S;
+      applyBkuTo(F, bku, a, file.name);
+      // rincian belanja dari BKU (pegawai / operasional / modal per KIB)
+      F.pegawai = S.pegawai; F.operasional = S.operasional; F.modal_pm = S.modal_pm; F.modal_atl = S.modal_atl; F.modal_gb = S.modal_gb;
+      if (!F.operasi_arkas && !F.modal) { F.operasi_arkas = S.pegawai + S.operasional; F.modal = S.modal; }
+      render();
+      toast('BKU terbaca: rincian belanja terisi, ' + a.modal.length + ' barang modal & ' + a.pfk.length + ' setoran pajak disiapkan.', 'info', 4500);
+      fileToBase64(file).then(b64 => api('uploadSumber', { base64: b64, mime: 'application/pdf', name: file.name, dana: F.dana, tahun: F.tahun })).then(r => { if (r && r.success && F.bku_json) F.bku_json.file_id = r.data.id; });
+    } catch (err) { st.innerHTML = '<div class="alert-error">' + ic('xCircle') + '<span>Gagal membaca BKU: ' + esc(err.message) + '</span></div>'; }
+  }
+
   /* ---------------------------------------------------------- simpan */
   async function save(status, btn) {
     calc();
@@ -225,7 +252,8 @@ const ImporPage = (() => {
     await busy(btn, 'Menyimpan…', async () => {
       if (F._upload) { try { await Promise.race([F._upload, new Promise(r => setTimeout(r, 20000))]); } catch (e) {} }
       const row = { id: F.id || '', dana: F.dana, tahun: +F.tahun, bulan: +F.bulan, status, tgl_ttd: F.tgl_ttd, tgl_manual: F.tgl_manual || '', tgl_tutup_lalu: F.tgl_tutup_lalu || '',
-        jml_terima: F.jml_terima, jml_keluar: F.jml_keluar, sisa: F.sisa, pecahan: F.pecahan, penjelasan: F.penjelasan || '', sumber_id: F.sumber_id || '', sumber_nama: F.sumber_nama || '' };
+        jml_terima: F.jml_terima, jml_keluar: F.jml_keluar, sisa: F.sisa, pecahan: F.pecahan, penjelasan: F.penjelasan || '', sumber_id: F.sumber_id || '', sumber_nama: F.sumber_nama || '',
+        bku_json: F.bku_json ? JSON.stringify(jget(F, 'bku_json', null)) : '', modal_json: JSON.stringify(jget(F, 'modal_json', [])), pfk_json: JSON.stringify(jget(F, 'pfk_json', [])) };
       NUMS.forEach(k => { row[k] = num(F[k]); });
       let res = await api('saveTrx', { row, overwrite: !!(!F.id && trxOf(F.dana, +F.tahun, +F.bulan)) });
       if (!res.success && res.data && res.data.code === 'DUPLICATE') {

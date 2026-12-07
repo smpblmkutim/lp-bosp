@@ -9,6 +9,8 @@ const DOCS = [
   { id: 'lra',    nama: 'Laporan Realisasi Penerimaan',               singkat: 'LRA', land: false, def: true },
   { id: 'regkas', nama: 'Register Penutupan Kas (BOS-K7b)',           singkat: 'Register Kas', land: false, def: true },
   { id: 'bakas',  nama: 'Berita Acara Pemeriksaan Kas (BOS-K7C)',     singkat: 'BA Kas', land: false, def: true },
+  { id: 'modal',  nama: 'Rekap Belanja Modal',                       singkat: 'Rekap Modal', land: true, def: true },
+  { id: 'pfk',    nama: 'Rekapitulasi PFK / NTPN',                   singkat: 'Rekap PFK', land: true, def: true },
   { id: 'regsp2b', nama: 'Register SP2B Tahunan (opsional)',          singkat: 'Register SP2B', land: true, def: false }
 ];
 
@@ -250,7 +252,51 @@ function docRegSP2B(c) {
     rows.join('') + '</tbody></table></div>';
 }
 
-const DOC_FN = { sp2b: docSP2B, rekap: docRekap, sptjm: docSPTJM, lra: docLRA, regkas: docRegKas, bakas: docBAKas, regsp2b: docRegSP2B };
+/* ---------------------------------------------------------------- 8. Rekap Belanja Modal */
+function bastOf(m) { return m.bast || (m.inv && m.po ? m.inv + '/BAST/' + m.po : ''); }
+function ntpnOf(p) { return p.ntpn || (p.inv && p.po ? p.inv + '/INV/' + p.po : ''); }
+function uraianPfk(p) { const u = String(p.uraian || '').trim(); return /nomor pesanan$/i.test(u) && p.po ? u + ' ' + p.po : u; }
+function docModal(c) {
+  const items = jget(c.t, 'modal_json', []), tw = Math.ceil(c.bl / 3), pb = resolvePejabat('Pengurus Barang', c.t.dana, c.th, c.bl) || { nama: '…………………………', pakai_nip: 'Tidak' };
+  const tot = {}; KIB.forEach(k => { tot[k.k] = 0; }); items.forEach(m => { tot[m.kib || 'B'] += num(m.harga); });
+  const rp = v => num(v) ? 'Rp ' + fmt(v) : '';
+  const rows = items.length ? items.map((m, i) => '<tr><td class="c">' + (i + 1) + '</td><td>' + esc(c.sekolah) + '</td><td>' + esc(profil('kecamatan', c.kotaSekolah)) + '</td><td class="c">' + tw + '</td><td class="c">' + (m.tgl_spb ? fmtTglNum(m.tgl_spb) : '') + '</td><td class="c">' + esc(m.po) +
+    '</td><td class="c">' + (m.tgl_batb ? fmtTglNum(m.tgl_batb) : '') + '</td><td class="c">' + esc(bastOf(m)) + '</td><td class="c">' + esc(m.rek) + '</td><td>' + esc(m.nama) + '</td><td>' + esc(m.merk) + '</td><td>' + esc(m.penulis) + '</td><td class="c">' + esc(m.type) + '</td><td>' + esc(m.ukuran) +
+    '</td><td>' + esc(m.bahan) + '</td><td class="c">' + fmt(num(m.jumlah || 1)) + '</td><td class="r">' + rp(hargaSatuan(m)) + '</td>' + KIB.map(k => '<td class="r">' + ((m.kib || 'B') === k.k ? rp(m.harga) : '') + '</td>').join('') + '</tr>').join('')
+    : '<tr><td colspan="23" class="c" style="padding:8pt">NIHIL — tidak ada belanja modal pada bulan ' + c.bulan + '</td></tr>';
+  return '<div class="doc land modal-doc" data-doc="modal" style="font-family:Calibri,Carlito,Arial,sans-serif">' +
+    '<div class="c b" style="font-size:13pt">REKAPAN BELANJA MODAL ' + esc(c.dana.label) + ' BULAN ' + c.bulan.toUpperCase() + ' TAHUN ' + c.th + '</div>' +
+    '<table class="dt rm mt8"><colgroup>' + [3, 9, 7, 3, 6, 9, 6, 11, 8, 6, 5, 5, 6, 6, 5, 4, 8, 4, 8, 5, 5, 6, 4].map(w => '<col style="width:' + w + '%">').join('') + '</colgroup><thead>' +
+    '<tr><th rowspan="2">No.</th><th rowspan="2">NAMA SEKOLAH</th><th rowspan="2">KECAMATAN</th><th rowspan="2">TRI-<br>WULAN</th><th rowspan="2">Tanggal Pembelian SPB</th><th rowspan="2">NO. SPB</th><th rowspan="2">TGL BATB</th><th rowspan="2">NO. BAST</th><th rowspan="2">KODE REKENING</th><th rowspan="2">Nama/jenis Barang</th><th rowspan="2">Merk</th><th rowspan="2">Penulis BUKU</th><th rowspan="2">Type Barang</th><th colspan="2">Spesifikasi Barang</th><th rowspan="2">Jumlah Barang</th><th rowspan="2">Harga Satuan</th><th colspan="6">K I B</th></tr>' +
+    '<tr><th>Ukuran</th><th>Bahan/No</th>' + KIB.map(k => '<th>' + esc(k.nama) + '</th>').join('') + '</tr>' +
+    '<tr class="nums"><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th><th>8</th><th>9</th><th>10</th><th>11</th><th></th><th>12</th><th>13</th><th>14</th><th>15<br>a</th><th>16<br>b</th><th colspan="6">c = a x b (dikelompokkan ke KIB) · 17–22</th></tr></thead><tbody>' + rows + '</tbody>' +
+    '<tfoot><tr class="tot"><td colspan="17" class="c b">TOTAL</td>' + KIB.map(k => '<td class="r b">' + (tot[k.k] ? fmt(tot[k.k]) + ',00' : '-') + '</td>').join('') + '</tr>' +
+    '<tr class="tot"><td colspan="17" class="c b">GRAND TOTAL</td><td colspan="6" class="c b">' + fmt(modalTotal(items)) + '</td></tr></tfoot></table>' +
+    '<table class="ttd2 mt12"><tr><td><div>Mengetahui,</div><div>Kepala Sekolah</div><div class="ttd-sp"></div><div class="ttd-n">' + esc(c.kepsek.nama) + '</div>' + nipLine(c.kepsek) + '</td>' +
+    '<td><div>' + esc(c.kotaSekolah) + ', ' + c.tglF + '</div><div>Pengurus Barang Sekolah</div><div class="ttd-sp"></div><div class="ttd-n">' + esc(pb.nama) + '</div>' + nipLine(pb) + '</td></tr></table></div>';
+}
+function fmtTglNum(s) { const d = parseYmd(s); return d ? pad2(d.getDate()) + '-' + pad2(d.getMonth() + 1) + '-' + d.getFullYear() : ''; }
+
+/* ---------------------------------------------------------------- 9. Rekapitulasi PFK / NTPN */
+function docPFK(c) {
+  const items = jget(c.t, 'pfk_json', []);
+  const rows = items.length ? items.map((p, i) => '<tr><td class="c">' + (i + 1) + '</td><td>' + esc(p.bukti) + '</td><td>' + esc(uraianPfk(p)) + '</td><td class="c">' + esc(p.ebilling) + '</td><td class="c">' + esc(ntpnOf(p)) + '</td>' +
+    (p.pusat !== false ? '<td class="c">' + esc(p.jenis) + '</td><td class="r">' + fmt(p.nilai) + '</td><td></td><td></td>' : '<td></td><td></td><td class="c">' + esc(p.jenis) + '</td><td class="r">' + fmt(p.nilai) + '</td>') + '</tr>').join('')
+    : '<tr><td colspan="9" class="c" style="padding:8pt">NIHIL — tidak ada setoran pajak/PFK pada bulan ' + c.bulan + '</td></tr>';
+  const tp = pfkTotal(items, true), td = pfkTotal(items, false);
+  return '<div class="doc land pfk-doc" data-doc="pfk">' +
+    '<div class="c b" style="font-size:12pt">REKAPITULASI PFK ' + esc(c.dana.label) + ' BULAN ' + c.bulan.toUpperCase() + ' TAHUN ' + c.th + '</div>' +
+    '<div class="b mt12" style="font-size:10pt">OPD&nbsp; : ' + esc(c.sekolah) + '</div>' +
+    '<table class="dt pf"><colgroup>' + [4, 7, 30, 11, 22, 6, 8, 6, 6].map(w => '<col style="width:' + w + '%">').join('') + '</colgroup><thead>' +
+    '<tr><th rowspan="2">No</th><th rowspan="2">No. BKU</th><th rowspan="2">Uraian Pengeluaran</th><th rowspan="2">Nomor E-Billing PFK<br>(NTPN / STS)</th><th rowspan="2">Nomor Bukti Setoran PFK<br>(NTPN / STS)</th><th colspan="2">Pajak Pusat</th><th colspan="2">Pajak Daerah</th></tr>' +
+    '<tr><th>Jenis</th><th>Nilai</th><th>Jenis</th><th>Nilai</th></tr></thead><tbody>' + rows + '</tbody>' +
+    '<tfoot><tr class="tot"><td colspan="5" class="c b">TOTAL</td><td></td><td class="r b">' + (tp ? fmt(tp) : '-') + '</td><td></td><td class="r b">' + (td ? fmt(td) : '-') + '</td></tr>' +
+    '<tr class="tot"><td colspan="5" class="c b">TOTAL KESELURUHAN</td><td colspan="4" class="c b">' + fmt(tp + td) + '</td></tr></tfoot></table>' +
+    '<table class="ttd2 mt12"><tr><td><div>Mengetahui,</div><div>Kepala Sekolah</div><div class="ttd-sp"></div><div class="ttd-n">' + esc(c.kepsek.nama) + '</div>' + nipLine(c.kepsek) + '</td>' +
+    '<td><div>' + esc(c.kotaSekolah) + ', ' + c.tglF + '</div><div>Bendahara</div><div class="ttd-sp"></div><div class="ttd-n">' + esc(c.bend.nama) + '</div>' + nipLine(c.bend) + '</td></tr></table></div>';
+}
+
+const DOC_FN = { modal: docModal, pfk: docPFK, sp2b: docSP2B, rekap: docRekap, sptjm: docSPTJM, lra: docLRA, regkas: docRegKas, bakas: docBAKas, regsp2b: docRegSP2B };
 
 /** Cetak: salin dokumen ke #print-root, atur ukuran kertas, panggil dialog cetak browser. */
 function printDocs(html, paper) {

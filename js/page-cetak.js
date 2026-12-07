@@ -25,6 +25,8 @@ const CetakPage = (() => {
       return r ? '<div class="flex items-start gap-xs text-label-sm text-status-final-text">' + ic('check', 'w-3.5 h-3.5 mt-0.5', 2.4) + '<span><b>' + JENIS_P[j].label + ':</b> ' + esc(r.nilai1) + (r.nilai2 && JENIS_P[j].t2 ? ' (' + fmtTgl(r.nilai2) + ')' : '') + '</span></div>'
         : '<div class="flex items-start gap-xs text-label-sm text-on-warning-container">' + ic('alert', 'w-3.5 h-3.5 mt-0.5', 2.2) + '<span><b>' + JENIS_P[j].label + '</b> belum diatur untuk ' + BULAN[t.bulan - 1] + '</span></div>';
     }).join('');
+    const modalBad = modalTotal(jget(t, 'modal_json', [])) !== num(t.modal);
+    if (modalBad) S.docs.delete('modal');
     const sel = DOCS.filter(d => S.docs.has(d.id));
     const docsHtml = sel.map(d => '<div class="paper-shadow mx-auto" style="width:max-content">' + DOC_FN[d.id](c) + '</div>').join('');
 
@@ -33,14 +35,15 @@ const CetakPage = (() => {
         '<div class="card p-md flex flex-col gap-md"><h2 class="card-h">Paket Laporan</h2>' +
           '<label class="field field-sm"><span>Bulan</span><select data-c="id" class="input">' + list.map(x => '<option value="' + x.id + '"' + (x.id === t.id ? ' selected' : '') + '>' + BULAN[x.bulan - 1] + ' ' + x.tahun + (x.status === 'Final' ? '' : ' (Draf)') + '</option>').join('') + '</select></label>' +
           (t.status !== 'Final' ? '<div class="alert-warning">' + ic('alert') + '<span class="flex-1">Data bulan ini masih <b>Draf</b>. <a href="#/impor/edit/' + t.id + '" class="underline font-semibold">Lengkapi</a></span></div>' : '') +
+          (modalBad ? '<div class="alert-error">' + ic('xCircle') + '<span class="flex-1">Rekap Belanja Modal (' + fmt(modalTotal(jget(t, 'modal_json', []))) + ') belum sama dengan Belanja Modal SPTJM (' + fmt(t.modal) + '). <a href="#/rincian/' + t.id + '" class="underline font-semibold">Lengkapi rincian</a></span></div>' : '') +
           '<div class="bg-surface-subtle border border-border rounded-md p-sm text-label-sm leading-relaxed"><b>Tanggal TTD:</b> ' + c.hari + ', ' + c.tglF + '<br><b>No. SP2B:</b> <span class="font-mono text-[11px]">' + esc(c.nomorSP2B) + '</span><br><b>No. SPTJM:</b> <span class="font-mono text-[11px]">' + esc(c.nomorSPTJM) + '</span></div>' +
           '<div class="flex flex-col gap-xs"><div class="flex items-center justify-between"><span class="text-label-sm text-on-surface-muted">Dokumen dalam paket (' + sel.length + ')</span><button type="button" class="text-label-sm text-primary font-semibold" data-act="all">' + (sel.length === DOCS.length ? 'Kosongkan' : 'Pilih semua') + '</button></div>' +
-            DOCS.map(d => '<label class="flex items-center justify-between gap-sm py-1 cursor-pointer"><span class="flex items-center gap-sm min-w-0"><input type="checkbox" data-doc="' + d.id + '"' + (S.docs.has(d.id) ? ' checked' : '') + ' class="w-4 h-4 rounded-sm border-border text-primary focus:ring-primary/30"><span class="text-body-sm truncate">' + d.nama + '</span></span>' +
+            DOCS.map(d => '<label class="flex items-center justify-between gap-sm py-1 ' + (d.id === 'modal' && modalBad ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer') + '"' + (d.id === 'modal' && modalBad ? ' title="Total Rekap Modal belum sama dengan SPTJM"' : '') + '><span class="flex items-center gap-sm min-w-0"><input type="checkbox" data-doc="' + d.id + '"' + (S.docs.has(d.id) ? ' checked' : '') + (d.id === 'modal' && modalBad ? ' disabled' : '') + ' class="w-4 h-4 rounded-sm border-border text-primary focus:ring-primary/30"><span class="text-body-sm truncate">' + d.nama + '</span></span>' +
               (d.land ? '<svg class="w-4 h-3.5 text-primary shrink-0" viewBox="0 0 20 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-label="Lanskap"><rect x="1" y="2" width="18" height="12" rx="1.5"/></svg>' : '<svg class="w-3.5 h-4 text-on-surface-muted shrink-0" viewBox="0 0 16 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-label="Potret"><rect x="2" y="1" width="12" height="18" rx="1.5"/></svg>') + '</label>').join('') + '</div>' +
           '<div class="flex items-center justify-between gap-sm pt-xs border-t border-border"><span class="text-label-sm">Kertas:</span><div class="seg"><button type="button" data-paper="A4" class="' + (S.paper === 'A4' ? 'on' : '') + '">A4</button><button type="button" data-paper="F4" class="' + (S.paper === 'F4' ? 'on' : '') + '">F4</button></div></div>' +
           '<div class="bg-status-final-bg/50 border border-accent-teal/30 rounded-md p-sm flex flex-col gap-xs"><span class="text-label-sm font-semibold text-status-final-text">Sumber Data Periodik</span>' + used + '</div>' +
           '<div class="flex flex-col gap-sm pt-xs"><button type="button" class="btn-primary w-full h-11" data-act="print">' + ic('printer') + 'Cetak Semua</button><button type="button" class="btn-outline w-full" data-act="pdf">' + ic('download', 'w-4 h-4 text-primary') + 'Simpan PDF</button>' +
-          '<a href="#/impor/edit/' + t.id + '" class="btn-ghost w-full">' + ic('pencil') + 'Ubah data bulan ini</a></div></div></aside>' +
+          '<a href="#/rincian/' + t.id + '" class="btn-ghost w-full">' + ic('receipt') + 'Modal &amp; Pajak (BKU)</a><a href="#/impor/edit/' + t.id + '" class="btn-ghost w-full">' + ic('pencil') + 'Ubah data bulan ini</a></div></div></aside>' +
       '<main class="flex-1 min-w-0 bg-preview-canvas p-md lg:p-xl relative overflow-hidden">' +
         (sel.length ? '<div id="canvas" class="flex flex-col gap-lg items-center overflow-x-auto pb-16 paper-' + S.paper.toLowerCase() + '"><div id="zoomer" class="flex flex-col gap-lg">' + docsHtml + '</div></div>'
           : '<p class="text-center text-on-surface-muted mt-xl">Pilih minimal satu dokumen.</p>') +
@@ -52,7 +55,7 @@ const CetakPage = (() => {
     applyZoom(!S.userZoom);
     $('[data-c="id"]', el).onchange = e => { S.id = e.target.value; history.replaceState(null, '', '#/cetak/' + S.id); render(); };
     $$('[data-doc]', el).forEach(cb => cb.onchange = () => { cb.checked ? S.docs.add(cb.dataset.doc) : S.docs.delete(cb.dataset.doc); render(); });
-    $('[data-act="all"]', el).onclick = () => { S.docs = sel.length === DOCS.length ? new Set() : new Set(DOCS.map(d => d.id)); render(); };
+    $('[data-act="all"]', el).onclick = () => { S.docs = sel.length === DOCS.length ? new Set() : new Set(DOCS.filter(d => !(d.id === 'modal' && modalBad)).map(d => d.id)); render(); };
     $$('[data-paper]', el).forEach(b => b.onclick = () => { S.paper = b.dataset.paper; render(); });
     $$('[data-zoom]', el).forEach(b => b.onclick = () => { S.userZoom = true; S.zoom = Math.max(0.3, Math.min(1.5, (S.zoom || 1) + +b.dataset.zoom)); applyZoom(); });
     const doPrint = (pdf) => {

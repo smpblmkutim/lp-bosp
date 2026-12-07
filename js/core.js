@@ -206,11 +206,16 @@ function bindNumInputs(root, onChange) {
 }
 function numVal(inp) { return +String(inp.value || '').replace(/[^\d]/g, '') || 0; }
 
+const _scripts = {};
+/** Muat pustaka sekali saja; bila gagal (sinyal putus), percobaan berikutnya mencoba lagi. */
 function loadScript(src) {
-  return new Promise((res, rej) => {
-    if (document.querySelector('script[src="' + src + '"]')) return res();
-    const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('Gagal memuat ' + src)); document.head.appendChild(s);
-  });
+  if (_scripts[src]) return _scripts[src];
+  return (_scripts[src] = new Promise((res, rej) => {
+    const s = document.createElement('script'); s.src = src;
+    s.onload = res;
+    s.onerror = () => { s.remove(); delete _scripts[src]; rej(new Error('Gagal memuat pustaka. Periksa koneksi internet lalu coba lagi.')); };
+    document.head.appendChild(s);
+  }));
 }
 
 /* ---------------------------------------------------------------- router SPA */

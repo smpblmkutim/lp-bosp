@@ -81,6 +81,17 @@ Data contoh sekolah sudah terisi dari berkas yang Bapak kirim, tinggal diperiksa
 4. **Simpan Final** → langsung masuk ke **Cetak Laporan**.
 5. **Cetak Semua** atau **Simpan PDF** (A4/F4). Urutan dokumen: SP2B → Rekapitulasi → SPTJM → Laporan Realisasi → Register Penutupan Kas → BA Pemeriksaan Kas.
 
+## Rekap Belanja Modal & Rekapitulasi PFK (NTPN) dari BKU
+
+1. Unduh **BKU** bulan tersebut dari ARKAS (PDF).
+2. Unggah di halaman **Impor SPTJM** (kotak *Cek dengan BKU*) atau di menu **Modal & Pajak**. Hasilnya:
+   - Angka BKU dicocokkan dengan SPTJM (saldo awal, penerimaan, belanja pegawai/operasional/modal, saldo akhir, bank, tunai). Angka yang berbeda ditandai merah.
+   - Rincian belanja (pegawai, operasional, modal per KIB) terisi otomatis.
+   - Daftar barang modal (kode rekening 5.2.x) dan setoran pajak (baris "Setor …") disiapkan.
+3. Di menu **Modal & Pajak**, lengkapi data yang tidak ada di BKU: merk, type, ukuran, bahan, tanggal SPB/BATB, **nomor pesanan (PO…)**, dan **nomor invoice**. Nomor BAST (`invoice/BAST/PO`) dan NTPN (`invoice/INV/PO`) terbentuk otomatis; nomor pesanan yang diisi di Rekap Modal ikut terisi di PFK.
+4. **Total Rekap Belanja Modal wajib sama dengan Belanja Modal di SPTJM.** Bila berbeda, Rekap Modal tidak bisa dicetak sampai diperbaiki.
+5. Isi **Pengurus Barang** di *Pengaturan → Pejabat* (penanda tangan Rekap Modal) dan **Kecamatan** di *Profil Sekolah*.
+
 ## Pasang di HP / laptop seperti aplikasi
 
 - **Android / Chrome laptop**: buka alamat aplikasi → menu ⋮ → **Instal aplikasi** (atau tombol *Instal aplikasi* di halaman masuk).
