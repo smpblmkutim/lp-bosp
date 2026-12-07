@@ -1,0 +1,109 @@
+# Panduan Instalasi LP-BOSP
+
+Aplikasi terdiri dari dua bagian:
+
+| Bagian | Isi | Tempat |
+|---|---|---|
+| **Server (backend)** | `Kode.gs` + `appsscript.json` | Google Apps Script (akun Google sekolah/Bapak) |
+| **Tampilan (frontend)** | isi ZIP ini (`index.html`, `css/`, `js/`, `icons/`, …) | GitHub Pages |
+
+Waktu pemasangan ±20 menit.
+
+---
+
+## TAHAP A — Pasang Server (Google Apps Script)
+
+1. Buka **https://script.google.com** → **Proyek baru**. Ganti nama proyek menjadi `LP-BOSP`.
+2. Klik ⚙️ **Setelan Proyek** (kiri) → centang **"Tampilkan file manifes appsscript.json di editor"**.
+3. Kembali ke **Editor** (ikon `< >`):
+   - Buka `appsscript.json` → hapus semua isinya → tempel isi berkas **appsscript.json**.
+   - Buka `Kode.gs` → hapus semua isinya → tempel isi berkas **Kode.gs** → **Simpan** (Ctrl+S).
+4. Pastikan layanan **Drive API** muncul di bagian **Layanan** (kiri). Kalau belum ada: klik **＋** di samping *Layanan* → pilih **Drive API** → versi **v3** → **Tambahkan**. (Dipakai untuk membaca SPTJM berupa foto/gambar.)
+5. Di bilah atas, pilih fungsi **`setupAppEnvironment`** → klik **▶ Jalankan**.
+   - Klik **Tinjau izin** → pilih akun → **Lanjutan** → **Buka LP-BOSP (tidak aman)** → **Izinkan**.
+   - Tunggu sampai **Log eksekusi** menampilkan **✅ Setup selesai!**
+   - Di Google Drive kini ada folder **📁 LP-BOSP** berisi *Database*, *Sumber ARKAS*, dan *Logo*.
+   - ⚠️ Fungsi ini cukup dijalankan **sekali** saja.
+6. Klik **Terapkan → Deployment baru** → ikon ⚙️ → **Aplikasi web**:
+   - *Jalankan sebagai*: **Saya**
+   - *Yang memiliki akses*: **Siapa saja**
+   - Klik **Terapkan** → **salin URL Aplikasi web** (berakhiran `/exec`).
+
+## TAHAP B — Isi alamat server di tampilan
+
+1. Ekstrak ZIP `LP-BOSP-frontend.zip` ke sebuah folder, misalnya `Documents\LP-BOSP-frontend`.
+2. Buka `js\config.js` dengan Notepad, lalu ganti `https://script.google.com/macros/s/XXXX/exec` dengan URL `/exec` dari langkah A-6. Simpan.
+
+## TAHAP C — Unggah ke GitHub Pages
+
+> Folder yang di-`git init` adalah **folder hasil ekstrak ZIP** (yang berisi `index.html` langsung, bukan folder di atasnya).
+
+1. Buat repository baru di GitHub (misal `lp-bosp`), pilih **Public**, **jangan** centang README.
+2. Buka PowerShell di folder hasil ekstrak (klik bilah alamat File Explorer → ketik `powershell` → Enter), lalu:
+   ```
+   dir
+   ```
+   Baris teratas harus menampilkan `index.html`, `css`, `js`, `icons`. Kalau belum, Anda salah folder.
+3. Jalankan satu per satu:
+   ```
+   git init
+   git add .
+   git commit -m "Upload pertama LP-BOSP"
+   git branch -M main
+   git remote add origin https://github.com/USERNAME/lp-bosp.git
+   git push -u origin main
+   ```
+   Saat diminta *Password*, tempel **Personal Access Token** (bukan sandi akun GitHub). Layar memang tidak menampilkan apa pun saat token ditempel; itu normal.
+4. Di GitHub: **Settings → Pages** → *Source*: **Deploy from a branch** → *Branch*: **main / (root)** → **Save** → centang **Enforce HTTPS**.
+5. Tunggu 1–2 menit, lalu buka `https://USERNAME.github.io/lp-bosp/`.
+
+## TAHAP D — Masuk pertama kali
+
+| | |
+|---|---|
+| Nama pengguna | `bendahara` |
+| Kata sandi | `bosp12345` |
+
+Aplikasi langsung meminta **ganti kata sandi**. Setelah itu, cek menu **Pengaturan**:
+
+1. **Profil Sekolah**: nama, NPSN, alamat, kota tanda tangan, dan **5/6 hari kerja**.
+2. **Pejabat**: Kepala Sekolah dan Bendahara per jenis dana (NIP boleh ditampilkan atau tidak).
+3. **Data Periodik**: SK, DPA, Program/Kegiatan, kode rekening, dan kode organisasi beserta **bulan mulai berlaku**.
+4. **Kop Surat**: unggah logo pemerintah, lalu atur font, ukuran, tebal, dan miring tiap baris.
+
+Data contoh sekolah sudah terisi dari berkas yang Bapak kirim, tinggal diperiksa.
+
+## Cara memakai setiap bulan
+
+1. Unduh SPTJM dari ARKAS (PDF).
+2. **Impor SPTJM** → unggah PDF. Angka terisi otomatis, dan bulan/tahun terdeteksi sendiri.
+3. Isi **rincian pecahan kas tunai** (jumlah lembar/keping). Pastikan semua validasi hijau.
+4. **Simpan Final** → langsung masuk ke **Cetak Laporan**.
+5. **Cetak Semua** atau **Simpan PDF** (A4/F4). Urutan dokumen: SP2B → Rekapitulasi → SPTJM → Laporan Realisasi → Register Penutupan Kas → BA Pemeriksaan Kas.
+
+## Pasang di HP / laptop seperti aplikasi
+
+- **Android / Chrome laptop**: buka alamat aplikasi → menu ⋮ → **Instal aplikasi** (atau tombol *Instal aplikasi* di halaman masuk).
+- **iPhone**: buka di **Safari** → tombol **Bagikan** → **Tambahkan ke Layar Utama**.
+
+## Memperbarui aplikasi
+
+- **Server (Kode.gs) berubah**: tempel kode baru → **Terapkan → Kelola deployment → ✏️ Edit → Versi: Versi baru → Terapkan**. ⚠️ Jangan memakai "Deployment baru", karena URL akan berubah.
+- **Tampilan berubah**: naikkan angka `VERSION` di `sw.js` (misal `lpbosp-v1.0.1`) dan semua `?v=1.0.0` di `index.html` serta `sw.js`, lalu jalankan:
+  ```
+  git add .
+  git commit -m "Update"
+  git push
+  ```
+  Pengguna akan melihat tulisan **"Versi baru tersedia → Muat ulang"**.
+- Mengganti URL server di `js/config.js` **tidak perlu** menaikkan versi; perubahan langsung berlaku.
+
+## Bila ada masalah
+
+| Gejala | Solusi |
+|---|---|
+| "URL server belum diisi" | Isi `GAS_URL` di `js/config.js`, lalu push lagi |
+| "Server membalas HTTP … (bukan JSON)" | Deployment belum diatur *Siapa saja*, atau URL salah (harus berakhiran `/exec`) |
+| Lupa kata sandi | Di editor Apps Script, jalankan fungsi `resetPasswordAdmin` → login kembali `bendahara` / `bosp12345` |
+| Foto SPTJM gagal dibaca | Pastikan layanan **Drive API** sudah ditambahkan (Tahap A-4). PDF selalu lebih akurat daripada foto. |
+| Halaman 404 di GitHub Pages | `index.html` harus berada di root repository (lihat Tahap C-2) |
