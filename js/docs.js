@@ -71,7 +71,7 @@ function kopHtml(kopOrId, c) {
   if (!k) return '';
   let lines = k.baris; if (!lines) { try { lines = JSON.parse(k.baris_json || '[]'); } catch (e) { lines = []; } }
   const logos = B().logos || {}, w = num(k.lebar_logo) || 22;
-  const img = id => id && logos[id] ? '<img src="' + logos[id] + '" alt="" style="width:' + w + 'mm;height:auto;display:block;margin:0 auto">' : '';
+  const img = id => id && logos[id] ? '<img src="' + logos[id] + '" alt="" style="width:' + w + 'mm;max-width:none;height:auto;display:block;margin:0 auto">' : '';
   const L = img(k.logo_kiri), R = img(k.logo_kanan);
   const txt = lines.map((l, i) => '<div data-line="' + i + '" style="font-family:' + esc(l.font || 'Arial') + ',Carlito,Arial,sans-serif;font-size:' + num(l.ukuran || 11) + 'pt;font-weight:' + (l.tebal ? 700 : 400) +
     ';font-style:' + (l.miring ? 'italic' : 'normal') + ';text-decoration:' + (l.garis_bawah ? 'underline' : 'none') + ';text-align:' + (l.rata || 'center') + ';color:' + esc(l.warna || '#000') +
@@ -79,7 +79,13 @@ function kopHtml(kopOrId, c) {
   const tb = num(k.tebal_garis) || 1;
   const garis = k.garis === 'ganda' ? '<div style="border-top:' + tb + 'pt solid #000;margin-top:4pt"></div><div style="border-top:0.75pt solid #000;margin-top:1.5pt"></div>'
     : k.garis === 'tunggal' ? '<div style="border-top:' + tb + 'pt solid #000;margin-top:4pt"></div>' : '';
-  return '<div class="kop"><table class="kop-t"><tr>' + (L ? '<td style="width:' + (w + 4) + 'mm">' + L + '</td>' : '') + '<td>' + txt + '</td>' + (R ? '<td style="width:' + (w + 4) + 'mm">' + R + '</td>' : (L && k.tipe !== 'dinas' ? '' : '')) + '</tr></table>' + garis + '</div>';
+  // Sel logo diberi lebar tetap; bila hanya ada satu logo, sisi lain diberi sel kosong selebar logo
+  // agar teks kop tetap berada di tengah halaman berapa pun lebar logonya.
+  const cw = 'width:' + (w + 4) + 'mm;min-width:' + (w + 4) + 'mm;max-width:' + (w + 4) + 'mm';
+  const side = html => '<td style="' + cw + '">' + html + '</td>';
+  const kiri = L ? side(L) : (R ? side('') : '');
+  const kanan = R ? side(R) : (L ? side('') : '');
+  return '<div class="kop"><table class="kop-t"><tr>' + kiri + '<td>' + txt + '</td>' + kanan + '</tr></table>' + garis + '</div>';
 }
 
 /* ---------------------------------------------------------------- 1. SP2B */

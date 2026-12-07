@@ -36,7 +36,7 @@ const KopPage = (() => {
     p.onclick = e => { const d = e.target.closest('[data-line]'); if (d) { sel = +d.dataset.line; render(); } };
     fitPreview();
   }
-  function fitPreview() { const p = $('#kop-prev', el); if (!p) return; const z = Math.min(1, (p.parentElement.clientWidth - 16) / 794); p.style.zoom = z; }
+  function fitPreview() { const p = $('#kop-prev', el), area = $('#kop-area', el); if (!p || !area) return; const cs = getComputedStyle(area); const avail = area.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight); p.style.zoom = Math.min(1, Math.max(0.3, avail / 794)); }
 
   function lineCard(l, i) {
     if (i !== sel) return '<div class="border border-border rounded px-sm py-xs flex items-center justify-between gap-xs bg-surface-subtle/50"><button type="button" data-sel="' + i + '" class="flex items-center gap-xs min-w-0 flex-1 text-left">' + ic('grip', 'w-4 h-4 text-on-surface-muted') + '<span class="text-body-sm font-medium truncate">' + esc(l.teks || '(kosong)') + '</span></button>' + rowBtns(i) + '</div>';
@@ -80,7 +80,7 @@ const KopPage = (() => {
           ['tidak', 'tunggal', 'ganda'].map(g => '<button type="button" data-garis="' + g + '" class="py-1 rounded ' + (K.garis === g ? 'bg-surface text-primary font-semibold shadow-sm' : 'text-on-surface-muted') + '">' + kapital(g) + '</button>').join('') + '</div>' +
           '<label class="flex flex-col gap-xs"><div class="flex items-center justify-between text-label-sm"><span class="text-on-surface-muted">Ketebalan garis</span><span class="font-semibold tabular-nums" id="tg">' + num(K.tebal_garis) + ' pt</span></div><input type="range" min="0.5" max="5" step="0.5" value="' + num(K.tebal_garis) + '" data-k="tebal_garis" class="w-full accent-primary"></label></section>' +
       '</aside>' +
-      '<main class="flex-1 min-w-0 bg-preview-canvas p-md lg:p-xl"><div class="paper-shadow bg-white mx-auto" style="width:max-content"><div id="kop-prev"></div></div><p class="text-center text-label-sm text-on-surface-muted mt-md">Ketuk baris pada pratinjau untuk mengeditnya.</p></main></div>' +
+      '<main id="kop-area" class="flex-1 min-w-0 bg-preview-canvas p-md lg:p-xl"><div class="paper-shadow bg-white mx-auto" style="width:max-content"><div id="kop-prev"></div></div><p class="text-center text-label-sm text-on-surface-muted mt-md">Ketuk baris pada pratinjau untuk mengeditnya.</p></main></div>' +
       '<div class="sticky-bar"><button type="button" class="btn-ghost mr-auto" data-act="reset">Reset ke Default</button>' + (K.id && profil('kop_sptjm') !== K.id && profil('kop_sp2b') !== K.id ? '<button type="button" class="btn-ghost text-on-error-container" data-act="del">Hapus Varian</button>' : '') +
         '<button type="button" class="btn-outline" data-act="preview">Pratinjau Dokumen</button><button type="button" class="btn-primary px-lg" data-act="save">Simpan Kop</button></div></div>';
     preview(); bind();

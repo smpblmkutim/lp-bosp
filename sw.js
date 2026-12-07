@@ -5,7 +5,7 @@
    • Update berversi       → naikkan VERSION (pakai scripts/bump_version.py)
    Letakkan file ini di ROOT aplikasi (satu folder dengan index.html).
    ========================================================================== */
-const VERSION = 'lpbosp-v1.0.0';            // ← NAIKKAN setiap kali file frontend berubah
+const VERSION = 'lpbosp-v1.0.2';            // ← NAIKKAN setiap kali file frontend berubah
 const SPA = true;                        // true = 1 halaman (routing #), false = banyak halaman .html
 const OFFLINE_PAGE = 'offline.html';     // cadangan bila halaman belum pernah di-cache
 
@@ -15,19 +15,19 @@ const SHELL = [
   'index.html',
   'manifest.webmanifest',
   'offline.html',
-  'pwa.js?v=1.0.0',
-  'css/app.css?v=1.0.0',
-  'js/config.js?v=1.0.0',
-  'js/util.js?v=1.0.0',
-  'js/core.js?v=1.0.0',
-  'js/docs.js?v=1.0.0',
-  'js/arkas.js?v=1.0.0',
-  'js/page-dashboard.js?v=1.0.0',
-  'js/page-impor.js?v=1.0.0',
-  'js/page-data.js?v=1.0.0',
-  'js/page-cetak.js?v=1.0.0',
-  'js/page-kop.js?v=1.0.0',
-  'js/page-pengaturan.js?v=1.0.0',
+  'pwa.js?v=1.0.2',
+  'css/app.css?v=1.0.2',
+  'js/config.js?v=1.0.2',
+  'js/util.js?v=1.0.2',
+  'js/core.js?v=1.0.2',
+  'js/docs.js?v=1.0.2',
+  'js/arkas.js?v=1.0.2',
+  'js/page-dashboard.js?v=1.0.2',
+  'js/page-impor.js?v=1.0.2',
+  'js/page-data.js?v=1.0.2',
+  'js/page-cetak.js?v=1.0.2',
+  'js/page-kop.js?v=1.0.2',
+  'js/page-pengaturan.js?v=1.0.2',
   'icons/logo.svg',
   'icons/icon-192.png',
   'icons/icon-512.png',
@@ -66,7 +66,8 @@ self.addEventListener('message', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
     const keys = await caches.keys();
-    await Promise.all(keys.filter((k) => k !== VERSION && k !== RUNTIME).map((k) => caches.delete(k)));
+    // Hanya hapus cache LAMA milik LP-BOSP sendiri (awalan 'lpbosp-'), jangan sentuh cache aplikasi lain di domain yang sama
+    await Promise.all(keys.filter((k) => k.indexOf('lpbosp-') === 0 && k !== VERSION && k !== RUNTIME).map((k) => caches.delete(k)));
     await self.clients.claim();
   })());
 });
