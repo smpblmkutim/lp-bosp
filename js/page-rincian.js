@@ -99,7 +99,7 @@ function makeRincianPage(mode) {
   function render() {
     if (!T || T.id !== curId || !trxById(curId)) pickTrx(curId);
     const list = trxList(AppState.dana, AppState.tahun).sort((a, b) => a.bulan - b.bulan);
-    if (!T) { el.innerHTML = '<div class="p-md lg:p-lg"><section class="card p-xl flex flex-col items-center text-center gap-sm"><img src="icons/logo.svg" class="w-16 h-16" alt=""><p class="font-semibold">Belum ada data bulanan ' + esc(danaOf(AppState.dana).nama) + ' ' + AppState.tahun + '</p><p class="text-body-sm text-on-surface-muted">Impor SPTJM terlebih dahulu.</p><a href="#/impor" class="btn-primary btn-sm mt-sm">' + ic('upload') + 'Impor SPTJM</a></section></div>'; return; }
+    if (!T) { el.innerHTML = '<div class="p-md lg:p-lg"><section class="card p-xl flex flex-col items-center text-center gap-sm"><img src="icons/logo.svg" class="w-16 h-16" alt=""><p class="font-semibold">Belum ada data bulanan ' + esc(danaOf(AppState.dana).nama) + ' ' + AppState.tahun + '</p><p class="text-body-sm text-on-surface-muted">Impor SPTJM terlebih dahulu.</p><a href="#/impor" class="btn-primary btn-sm mt-sm">' + ic('upload') + 'Impor SPTJM & BKU</a></section></div>'; return; }
     const items = T[LIST], b = T.bku_json;
     const mt = modalTotal(T.modal_json), okM = mt === num(T.modal), pt = pfkTotal(T.pfk_json);
     const nonSip = T.pfk_json.filter(p => !isSiplah(p)), kosong = nonSip.filter(p => !p.ebilling || !p.ntpn).length;
@@ -116,12 +116,11 @@ function makeRincianPage(mode) {
       (!isModal && kosong ? '<div class="alert-warning">' + ic('alert') + '<span>' + kosong + ' setoran Non-SIPLah belum lengkap Kode Billing / NTPN-nya.</span></div>' : '') +
       '<div class="grid grid-cols-1 xl:grid-cols-12 gap-md lg:gap-lg items-start">' +
       '<section class="xl:col-span-4 card p-md flex flex-col gap-md xl:sticky xl:top-20"><h2 class="card-h">Buku Kas Umum (BKU)</h2>' +
-        '<label data-drop class="border-2 border-dashed border-border hover:border-primary rounded-md p-md bg-surface-subtle/60 flex flex-col items-center text-center gap-xs cursor-pointer"><input type="file" data-bku accept="application/pdf" class="sr-only">' +
-          '<span class="w-10 h-10 rounded-full bg-primary/10 text-primary flex items-center justify-center">' + ic('upload', 'w-5 h-5') + '</span><span class="text-body-sm font-semibold">' + (b ? 'Unggah ulang BKU ' : 'Unggah BKU ') + BULAN[T.bulan - 1] + ' (PDF ARKAS)</span><span class="text-label-sm text-on-surface-muted">' + (isModal ? 'Mengisi daftar barang modal (rekening 5.2.x)' : 'Mengisi daftar setoran pajak (baris "Setor …")') + '</span></label>' +
-        '<div data-st></div>' + (b ? bkuCheckHtml(T) : '<p class="text-label-sm text-on-surface-muted">Belum ada BKU untuk bulan ini. Rincian tetap bisa diisi manual.</p>') + '</section>' +
+        (b ? bkuCheckHtml(T) : '<div class="alert-warning">' + ic('alert') + '<span>Belum ada BKU untuk bulan ini.</span></div>') +
+        '<a href="#/impor/edit/' + T.id + '" class="btn-outline btn-sm">' + ic('upload') + (b ? 'Ganti BKU' : 'Unggah BKU') + ' di Impor SPTJM & BKU</a></section>' +
       '<section class="xl:col-span-8 card p-md flex flex-col gap-md"><div class="flex flex-wrap items-center justify-between gap-sm pb-sm border-b border-border"><h2 class="font-headline text-title-md">' + (isModal ? 'Daftar Barang Modal' : 'Daftar Setoran Pajak (PFK)') + '</h2><button type="button" class="btn-outline btn-sm" data-add>' + ic('plus') + (isModal ? 'Tambah barang' : 'Tambah setoran') + '</button></div>' +
         (items.length ? items.map(isModal ? modalCard : pfkCard).join('')
-          : '<p class="text-body-sm text-on-surface-muted">' + (isModal ? (num(T.modal) ? 'Belum ada rincian barang. Unggah BKU atau tambah manual.' : 'Tidak ada belanja modal bulan ini — Rekap Modal tercetak "NIHIL".') : 'Belum ada setoran pajak. Unggah BKU atau tambah manual — bila memang tidak ada, Rekap PFK tercetak "NIHIL".') + '</p>') + '</section></div></div>' +
+          : '<p class="text-body-sm text-on-surface-muted">' + (isModal ? (num(T.modal) ? 'Belum ada rincian barang. Unggah BKU di menu Impor SPTJM & BKU, atau tambah manual.' : 'Tidak ada belanja modal bulan ini — Rekap Modal tercetak "NIHIL".') : 'Belum ada setoran pajak. Unggah BKU di menu Impor SPTJM & BKU, atau tambah manual — bila memang tidak ada, Rekap PFK tercetak "NIHIL".') + '</p>') + '</section></div></div>' +
       '<div class="sticky-bar"><span class="mr-auto text-label-sm text-on-surface-muted hidden sm:inline" data-dirty>' + (dirty ? 'Ada perubahan yang belum disimpan' : 'Tersimpan') + '</span><a href="#/cetak/' + T.id + '" class="btn-outline">' + ic('printer') + 'Cetak</a><button type="button" class="btn-primary px-lg" data-save>Simpan</button></div>';
     bind();
   }
@@ -137,10 +136,6 @@ function makeRincianPage(mode) {
       if (dirty && !(await confirmBox({ title: 'Perubahan belum disimpan', message: 'Pindah bulan tanpa menyimpan?', okText: 'Pindah', danger: true }))) { e.target.value = T.id; return; }
       curId = e.target.value; T = null; history.replaceState(null, '', '#/' + mode + '/' + curId); render();
     };
-    $('[data-bku]', el).onchange = e => e.target.files[0] && onBku(e.target.files[0]);
-    const drop = $('[data-drop]', el);
-    drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('border-primary'); });
-    drop.addEventListener('drop', e => { e.preventDefault(); e.dataTransfer.files[0] && onBku(e.dataTransfer.files[0]); });
     const arr = T[LIST];
     $$('[data-i]', el).forEach(card => {
       const it = arr[+card.dataset.i];

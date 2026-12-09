@@ -1,5 +1,5 @@
 /* ============================================================================
-   Impor SPTJM ARKAS + Periksa & Lengkapi (juga dipakai untuk mengubah data)
+   Impor SPTJM & BKU + Periksa & Lengkapi (juga dipakai untuk mengubah data)
    Rute: #/impor · #/impor/edit/ID · #/impor/baru/DANA/TAHUN/BULAN
    ========================================================================== */
 const ImporPage = (() => {
@@ -19,6 +19,9 @@ const ImporPage = (() => {
     NUMS.forEach(k => { f[k] = num(t[k]); });
     return f;
   }
+  /** Periode yang sudah pernah disimpan → muat datanya (pecahan, BKU, rekap ikut), agar tidak tertimpa kosong. */
+  function formFor(dana, th, bl) { const ex = trxOf(dana, th, bl); return ex ? fromTrx(ex) : blank(dana, th, bl); }
+  const hasPec = p => Object.keys(p || {}).some(k => num(p[k]) > 0);
   function nextBulan(dana, th) {
     const done = new Set(trxList(dana, th).map(t => +t.bulan));
     const now = new Date(); let b = th === now.getFullYear() ? now.getMonth() + 1 : 1;
@@ -45,6 +48,9 @@ const ImporPage = (() => {
     if (prev) ok(num(prev.sisa) === num(F.saldo_awal), 'Saldo awal = sisa dana bulan lalu (' + rp(prev.sisa) + ')', 'Saldo awal berbeda dengan sisa ' + BULAN[prev.bulan - 1] + ' ' + rp(prev.sisa) + '.', 'warn');
     if (F._read.jml_terima !== undefined) ok(F._read.jml_terima === F.jml_terima, 'Jumlah Penerimaan sesuai ARKAS', 'ARKAS mencatat ' + rp(F._read.jml_terima) + '.', 'warn');
     if (F._read.jml_keluar !== undefined) ok(F._read.jml_keluar === F.jml_keluar, 'Jumlah Pengeluaran sesuai ARKAS', 'ARKAS mencatat ' + rp(F._read.jml_keluar) + '.', 'warn');
+    const bk = jget(F, 'bku_json', null);
+    ok(!!(bk && bk.S), 'BKU bulan ini sudah diunggah', 'Unggah PDF BKU ' + BULAN[F.bulan - 1] + ' ' + F.tahun + ' dari ARKAS (wajib).');
+    if (bk && bk.bulan && bk.tahun) ok(+bk.bulan === +F.bulan && +bk.tahun === +F.tahun, 'Periode BKU sama dengan SPTJM', 'BKU yang diunggah bulan ' + BULAN[bk.bulan - 1] + ' ' + bk.tahun + '.');
     if (F.bku_json && F.bku_json.S) {
       const bad = bkuChecks(F.bku_json.S, F).filter(x => !x.ok && !x.skip);
       ok(!bad.length, 'Angka sesuai dengan BKU', 'Berbeda: ' + bad.map(x => x.label + ' (BKU ' + fmt(x.bku) + ')').join(', ') + '.', 'warn');
@@ -85,8 +91,8 @@ const ImporPage = (() => {
         '</label>' +
         '<div id="read-status"></div>' +
         (F._thumb ? '<img src="' + F._thumb + '" alt="Pratinjau berkas" class="w-full max-h-72 object-contain border border-border rounded-md bg-surface-subtle">' : '') +
-        '<div class="pt-sm border-t border-border flex flex-col gap-sm"><div class="flex items-center justify-between"><span class="text-label-lg">Cek dengan BKU <span class="text-label-sm text-on-surface-muted font-normal">(opsional)</span></span>' + (F.bku_json ? '<span class="flex gap-sm' + (F.id ? '' : ' hidden') + '"><a href="#/modal/' + (F.id || '') + '" class="text-label-sm text-primary font-semibold">Rekap Modal →</a><a href="#/pfk/' + (F.id || '') + '" class="text-label-sm text-primary font-semibold">PFK →</a><a href="#/kwitansi/' + (F.id || '') + '" class="text-label-sm text-primary font-semibold">Kwitansi →</a></span>' : '') + '</div>' +
-          '<label id="bku-drop" class="border-2 border-dashed border-border hover:border-primary rounded-md p-sm bg-surface-subtle/60 flex items-center gap-sm cursor-pointer"><input type="file" id="bku-in" accept="application/pdf" class="sr-only"><span class="w-8 h-8 rounded bg-primary/10 text-primary flex items-center justify-center">' + ic('file') + '</span><span class="text-body-sm"><b>' + (F.bku_json ? 'Ganti BKU' : 'Unggah BKU (PDF)') + '</b><span class="block text-label-sm text-on-surface-muted">Memastikan angka sesuai & mengisi rincian belanja, Rekap Modal, dan PFK</span></span></label>' +
+        '<div class="pt-sm border-t border-border flex flex-col gap-sm"><div class="flex items-center justify-between"><span class="text-label-lg">BKU <span class="text-label-sm text-coral-red font-semibold">(wajib)</span></span>' + (F.bku_json ? '<span class="flex gap-sm' + (F.id ? '' : ' hidden') + '"><a href="#/modal/' + (F.id || '') + '" class="text-label-sm text-primary font-semibold">Rekap Modal →</a><a href="#/pfk/' + (F.id || '') + '" class="text-label-sm text-primary font-semibold">PFK →</a><a href="#/kwitansi/' + (F.id || '') + '" class="text-label-sm text-primary font-semibold">Kwitansi →</a></span>' : '') + '</div>' +
+          '<label id="bku-drop" class="border-2 border-dashed ' + (F.bku_json ? 'border-border' : 'border-amber') + ' hover:border-primary rounded-md p-sm bg-surface-subtle/60 flex items-center gap-sm cursor-pointer"><input type="file" id="bku-in" accept="application/pdf" class="sr-only"><span class="w-8 h-8 rounded bg-primary/10 text-primary flex items-center justify-center">' + ic('file') + '</span><span class="text-body-sm"><b>' + (F.bku_json ? 'Ganti BKU' : 'Unggah BKU (PDF)') + '</b><span class="block text-label-sm text-on-surface-muted">Mencocokkan angka SPTJM & mengisi rincian belanja, Rekap Modal, PFK, dan Kwitansi</span></span></label>' +
           '<div id="bku-st"></div>' + (F.bku_json ? bkuCheckHtml(Object.assign({}, F, { jml_terima: num(F.terima1) + num(F.terima2), jml_keluar: num(F.operasi_arkas) + num(F.modal), sisa: num(F.saldo_awal) + num(F.terima1) + num(F.terima2) - num(F.operasi_arkas) - num(F.modal) })) : '') + '</div>' +
         '<p class="text-label-sm text-on-surface-muted">Hanya angka yang diambil dari SPTJM ARKAS (saldo awal, penerimaan, pengeluaran, sisa dana). Identitas sekolah, DPA, SK, dan pejabat diambil dari menu Pengaturan. Anda juga bisa mengisi angka secara manual tanpa file.</p>' +
       '</section>' +
@@ -160,7 +166,9 @@ const ImporPage = (() => {
     $$('[data-f]', el).forEach(s => s.addEventListener('change', () => {
       const k = s.dataset.f; F[k] = (k === 'bulan' || k === 'tahun') ? +s.value : s.value;
       if (k === 'dana' || k === 'bulan' || k === 'tahun') {          // ganti periode → saldo awal dari bulan lalu
-        const keep = F; F = Object.assign(blank(F.dana, +F.tahun, +F.bulan), pickNums(keep), { pecahan: keep.pecahan, _read: keep._read, _arkas: keep._arkas, sumber_nama: keep.sumber_nama, sumber_id: keep.sumber_id, _thumb: keep._thumb, _foundN: keep._foundN, _upload: keep._upload });
+        const keep = F, ex = !keep.id && trxOf(F.dana, +F.tahun, +F.bulan);
+        if (ex) { F = fromTrx(ex); toast('Data ' + BULAN[ex.bulan - 1] + ' ' + ex.tahun + ' yang sudah tersimpan dimuat.', 'info'); render(); return; }
+        F = Object.assign(blank(F.dana, +F.tahun, +F.bulan), pickNums(keep), { pecahan: keep.pecahan, _read: keep._read, _arkas: keep._arkas, sumber_nama: keep.sumber_nama, sumber_id: keep.sumber_id, _thumb: keep._thumb, _foundN: keep._foundN, _upload: keep._upload });
         if (!keep._arkas.saldo_awal || keep._arkas.saldo_awal === 'bulan lalu') { const b = blank(F.dana, +F.tahun, +F.bulan); F.saldo_awal = b.saldo_awal; F._arkas.saldo_awal = b._arkas.saldo_awal; }
         render();
       }
@@ -209,8 +217,10 @@ const ImporPage = (() => {
   function applyRead(r, name) {
     const v = r.values || {};
     if (r.bulan && r.tahun && !F.id && (r.bulan !== +F.bulan || r.tahun !== +F.tahun)) {
-      const keep = { pecahan: F.pecahan };
-      F = Object.assign(blank(F.dana, r.tahun, r.bulan), keep);
+      const keep = F, nf = formFor(F.dana, r.tahun, r.bulan);
+      if (hasPec(keep.pecahan) || !hasPec(nf.pecahan)) nf.pecahan = keep.pecahan;
+      if (keep.bku_json && !nf.bku_json) ['bku_json', 'modal_json', 'pfk_json', 'kw_json'].forEach(k => { nf[k] = keep[k]; });
+      F = nf;
       toast('Periode disesuaikan dengan isi SPTJM: ' + BULAN[r.bulan - 1] + ' ' + r.tahun, 'info');
     }
     F._read = { jml_terima: v.jml_terima, jml_keluar: v.jml_keluar }; F._arkas = {};
@@ -232,7 +242,7 @@ const ImporPage = (() => {
       const bku = await readBkuPdf(file);
       if (!bku.rows.length) throw new Error('baris transaksi tidak ditemukan — pastikan ini PDF BKU dari ARKAS');
       const a = analyzeBku(bku), S = a.S;
-      applyBkuTo(F, bku, a, file.name);
+      applyBkuTo(F, bku, a, file.name); F._bkuNew = true;
       // rincian belanja dari BKU (pegawai / operasional / modal per KIB)
       F.pegawai = S.pegawai; F.operasional = S.operasional; F.modal_pm = S.modal_pm; F.modal_atl = S.modal_atl; F.modal_gb = S.modal_gb;
       if (!F.operasi_arkas && !F.modal) { F.operasi_arkas = S.pegawai + S.operasional; F.modal = S.modal; }
@@ -246,6 +256,8 @@ const ImporPage = (() => {
   async function save(status, btn) {
     calc();
     const errs = checks().filter(c => !c.ok && c.lvl === 'err');
+    const bk = jget(F, 'bku_json', null);
+    if (!bk || !bk.S) { toast('BKU wajib diunggah sebelum menyimpan.', 'error', 4500); $('#bku-drop', el).scrollIntoView({ behavior: 'smooth', block: 'center' }); $('#bku-drop', el).classList.add('ring-2', 'ring-coral-red'); return; }
     if (status === 'Final' && errs.length) { toast(errs.length + ' validasi belum sesuai. Perbaiki dulu, atau simpan sebagai Draf.', 'error', 4500); $('#checks', el).scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
     const other = $('[data-act="' + (status === 'Final' ? 'draf' : 'final') + '"]', el);
     other.disabled = true; $('[data-act="batal"]', el).disabled = true;
@@ -255,6 +267,9 @@ const ImporPage = (() => {
         jml_terima: F.jml_terima, jml_keluar: F.jml_keluar, sisa: F.sisa, pecahan: F.pecahan, penjelasan: F.penjelasan || '', sumber_id: F.sumber_id || '', sumber_nama: F.sumber_nama || '',
         bku_json: F.bku_json ? JSON.stringify(jget(F, 'bku_json', null)) : '', modal_json: JSON.stringify(jget(F, 'modal_json', [])), pfk_json: JSON.stringify(jget(F, 'pfk_json', [])), kw_json: JSON.stringify(jget(F, 'kw_json', [])) };
       NUMS.forEach(k => { row[k] = num(F[k]); });
+      // BKU tidak diganti di sesi ini → pakai rekap terbaru (mungkin sudah diubah di menu Rekap Modal / PFK / Kwitansi)
+      const cur = F.id && trxById(F.id);
+      if (cur && !F._bkuNew) ['bku_json', 'modal_json', 'pfk_json', 'kw_json'].forEach(k => { if (cur[k]) row[k] = typeof cur[k] === 'string' ? cur[k] : JSON.stringify(cur[k]); });
       let res = await api('saveTrx', { row, overwrite: !!(!F.id && trxOf(F.dana, +F.tahun, +F.bulan)) });
       if (!res.success && res.data && res.data.code === 'DUPLICATE') {
         const yes = await confirmBox({ title: 'Data sudah ada', message: res.message + ' Timpa dengan data baru?', okText: 'Timpa', danger: true });
@@ -273,7 +288,7 @@ const ImporPage = (() => {
   }
 
   return {
-    title: 'Impor SPTJM ARKAS', filters: false,
+    title: 'Impor SPTJM & BKU', filters: false,
     show(node, p) {
       el = node;
       const k = p.join('/') || 'baru';
@@ -283,9 +298,9 @@ const ImporPage = (() => {
         else if (p[0] === 'baru' && p[1]) F = blank(p[1], +p[2], +p[3]);
         else F = blank(AppState.dana, AppState.tahun, nextBulan(AppState.dana, AppState.tahun));
         const ex = !F.id && trxOf(F.dana, +F.tahun, +F.bulan);
-        if (ex && p[0] === 'baru') F = fromTrx(ex);
+        if (ex) F = fromTrx(ex);
       }
-      $('#page-title').textContent = F.id ? 'Ubah Data ' + BULAN[F.bulan - 1] + ' ' + F.tahun : 'Impor SPTJM ARKAS';
+      $('#page-title').textContent = F.id ? 'Ubah Data ' + BULAN[F.bulan - 1] + ' ' + F.tahun : 'Impor SPTJM & BKU';
       render();
     }
   };

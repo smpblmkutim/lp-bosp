@@ -40,7 +40,7 @@ const KwitansiPage = (() => {
   function render() {
     if (!T || T.id !== curId || !trxById(curId)) pickTrx(curId);
     const list = trxList(AppState.dana, AppState.tahun).sort((a, b) => a.bulan - b.bulan);
-    if (!T) { el.innerHTML = '<div class="p-md lg:p-lg"><section class="card p-xl flex flex-col items-center text-center gap-sm"><img src="icons/logo.svg" class="w-16 h-16" alt=""><p class="font-semibold">Belum ada data bulanan ' + esc(danaOf(AppState.dana).nama) + ' ' + AppState.tahun + '</p><a href="#/impor" class="btn-primary btn-sm mt-sm">' + ic('upload') + 'Impor SPTJM</a></section></div>'; return; }
+    if (!T) { el.innerHTML = '<div class="p-md lg:p-lg"><section class="card p-xl flex flex-col items-center text-center gap-sm"><img src="icons/logo.svg" class="w-16 h-16" alt=""><p class="font-semibold">Belum ada data bulanan ' + esc(danaOf(AppState.dana).nama) + ' ' + AppState.tahun + '</p><a href="#/impor" class="btn-primary btn-sm mt-sm">' + ic('upload') + 'Impor SPTJM & BKU</a></section></div>'; return; }
     const K = T.kw_json, tot = K.reduce((a, k) => a + num(k.jumlah), 0), kosong = K.filter(k => !k.penerima).length;
     const b = T.bku_json, belanjaBku = b && b.S ? num(b.S.keluar) : null;
     el.innerHTML = '<div class="p-md lg:p-lg flex flex-col gap-md lg:gap-lg pb-24">' +
@@ -51,15 +51,15 @@ const KwitansiPage = (() => {
         '<div class="px-md py-sm rounded-md border ' + (kosong ? 'border-amber bg-warning-container text-on-warning-container' : 'border-accent-teal/40 bg-status-final-bg text-status-final-text') + '"><div class="text-label-sm">Penerima belum diisi</div><div class="font-bold tabular-nums">' + kosong + '</div></div></div></section>' +
       '<div class="grid grid-cols-1 xl:grid-cols-12 gap-md lg:gap-lg items-start">' +
       '<section class="xl:col-span-3 card p-md flex flex-col gap-md xl:sticky xl:top-20"><h2 class="card-h">Buku Kas Umum (BKU)</h2>' +
-        '<label data-drop class="border-2 border-dashed border-border hover:border-primary rounded-md p-md bg-surface-subtle/60 flex flex-col items-center text-center gap-xs cursor-pointer"><input type="file" data-bku accept="application/pdf" class="sr-only"><span class="w-10 h-10 rounded-full bg-primary/10 text-primary flex items-center justify-center">' + ic('upload', 'w-5 h-5') + '</span><span class="text-body-sm font-semibold">' + (b ? 'Unggah ulang BKU ' : 'Unggah BKU ') + BULAN[T.bulan - 1] + '</span><span class="text-label-sm text-on-surface-muted">Satu kwitansi untuk setiap belanja di BKU</span></label>' +
-        '<div data-st></div>' + (b ? '<p class="text-label-sm text-on-surface-muted">Sumber: ' + esc(b.nama || 'BKU') + '</p>' : '<p class="text-label-sm text-on-surface-muted">Belum ada BKU untuk bulan ini.</p>') +
+        (b ? '<div class="alert-info">' + ic('checkCircle') + '<span>Satu kwitansi untuk setiap belanja di BKU.</span></div><p class="text-label-sm text-on-surface-muted">Sumber: ' + esc(b.nama || 'BKU') + '</p>' : '<div class="alert-warning">' + ic('alert') + '<span>Belum ada BKU untuk bulan ini.</span></div>') +
+        '<a href="#/impor/edit/' + T.id + '" class="btn-outline btn-sm">' + ic('upload') + (b ? 'Ganti BKU' : 'Unggah BKU') + ' di Impor SPTJM & BKU</a>' +
         '<div class="pt-sm border-t border-border flex flex-col gap-sm"><span class="text-label-lg">Isi penerima sekaligus</span><input id="kw-bulk" list="kw-penerima" class="input h-9 text-body-sm" placeholder="Nama penerima"><button type="button" class="btn-outline btn-sm" data-bulk>Isi untuk yang masih kosong</button></div></section>' +
       '<section class="xl:col-span-9 card overflow-hidden"><div class="p-md border-b border-border flex flex-wrap items-center justify-between gap-sm"><h2 class="font-headline text-title-md">Data Kwitansi ' + BULAN[T.bulan - 1] + ' ' + T.tahun + '</h2>' +
         '<div class="flex flex-wrap items-center gap-sm"><span class="text-label-sm text-on-surface-muted">Per lembar:</span><div class="seg"><button type="button" data-per="1" class="' + (per === 1 ? 'on' : '') + '">1</button><button type="button" data-per="2" class="' + (per === 2 ? 'on' : '') + '">2</button></div>' +
         '<button type="button" class="btn-outline btn-sm" data-add>' + ic('plus') + 'Tambah</button><button type="button" class="btn-outline btn-sm" data-print>' + ic('printer') + 'Cetak terpilih (' + sel.size + ')</button></div></div>' +
         (K.length ? '<div class="scroll-x"><table class="w-full min-w-[1180px] text-left"><thead><tr><th class="th"><input type="checkbox" data-pickall' + (sel.size === K.length ? ' checked' : '') + ' class="w-4 h-4 rounded-sm border-border text-primary" aria-label="Pilih semua"></th><th class="th">No Urut</th><th class="th">Tanggal Bayar</th><th class="th">Kode Rekening</th><th class="th">Uraian</th><th class="th text-right">Jumlah</th><th class="th">Terbilang</th><th class="th">Penerima</th><th class="th">No. Bukti</th><th class="th"></th></tr></thead><tbody>' +
           K.map(row).join('') + '</tbody><tfoot><tr class="bg-background border-t border-border font-bold text-body-sm"><td colspan="5" class="td px-md">Jumlah</td><td class="td text-right tabular-nums">' + fmt(tot) + '</td><td colspan="4"></td></tr></tfoot></table></div>'
-          : '<p class="p-md text-body-sm text-on-surface-muted">Belum ada kwitansi. Unggah BKU bulan ini, atau tambah manual.</p>') + '</section></div></div>' +
+          : '<p class="p-md text-body-sm text-on-surface-muted">Belum ada kwitansi. Unggah BKU bulan ini di menu Impor SPTJM & BKU, atau tambah manual.</p>') + '</section></div></div>' +
       '<div class="sticky-bar"><span class="mr-auto text-label-sm text-on-surface-muted hidden sm:inline" data-dirty>' + (dirty ? 'Ada perubahan yang belum disimpan' : 'Tersimpan') + '</span><button type="button" class="btn-outline" data-print>' + ic('printer') + 'Cetak</button><button type="button" class="btn-primary px-lg" data-save>Simpan</button></div>';
     bind();
   }
@@ -70,10 +70,6 @@ const KwitansiPage = (() => {
       if (dirty && !(await confirmBox({ title: 'Perubahan belum disimpan', message: 'Pindah bulan tanpa menyimpan?', okText: 'Pindah', danger: true }))) { e.target.value = T.id; return; }
       curId = e.target.value; T = null; history.replaceState(null, '', '#/kwitansi/' + curId); render();
     };
-    $('[data-bku]', el).onchange = e => e.target.files[0] && onBku(e.target.files[0]);
-    const drop = $('[data-drop]', el);
-    drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('border-primary'); });
-    drop.addEventListener('drop', e => { e.preventDefault(); e.dataTransfer.files[0] && onBku(e.dataTransfer.files[0]); });
     $$('tr[data-i]', el).forEach(tr => {
       const i = +tr.dataset.i, k = T.kw_json[i];
       $$('[data-k]', tr).forEach(inp => inp.addEventListener('input', () => {

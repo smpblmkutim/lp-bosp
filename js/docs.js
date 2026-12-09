@@ -323,7 +323,7 @@ function kwitansiBox(c, k) {
 function kwitansiPages(c, items, perPage) {
   const per = perPage === 1 ? 1 : 2, out = [];
   for (let i = 0; i < items.length; i += per) out.push('<div class="doc kw-doc" data-doc="kw">' + items.slice(i, i + per).map(k => kwitansiBox(c, k)).join('<div class="kw-cut"></div>') + '</div>');
-  return out.join('') || '<div class="doc kw-doc" data-doc="kw"><p class="c" style="margin-top:40mm">Belum ada data kwitansi bulan ' + c.bulan + '. Unggah BKU di menu Kwitansi.</p></div>';
+  return out.join('') || '<div class="doc kw-doc" data-doc="kw"><p class="c" style="margin-top:40mm">Belum ada data kwitansi bulan ' + c.bulan + '. Unggah BKU di menu Impor SPTJM & BKU.</p></div>';
 }
 function docKw(c) { return kwitansiPages(c, jget(c.t, 'kw_json', []), 2); }
 

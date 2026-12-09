@@ -127,7 +127,7 @@ Data contoh sekolah sudah terisi dari berkas yang Bapak kirim, tinggal diperiksa
 
 Menu **Kwitansi** membuat kwitansi dinas **langsung dari BKU**:
 
-1. Buka **Kwitansi**, pilih bulan, lalu unggah **PDF BKU** bulan itu (BKU yang sudah diunggah di Impor SPTJM ikut terpakai).
+1. Unggah **PDF BKU** di menu **Impor SPTJM & BKU** (wajib), lalu buka **Kwitansi** dan pilih bulan.
 2. Setiap belanja di BKU menjadi satu kwitansi. Isian berikut terisi otomatis: No. BKU, tanggal, kode rekening, uraian, jumlah, dan terbilang.
    - Belanja **SIPLah** diberi uraian "… pada belanja Siplah sesuai pesanan nomor PO… tanggal …". Isi **No. pesanan** dan **Tgl pesanan** bila belum terisi dari Rekap Modal/PFK.
    - Honor yang di BKU tertulis atas nama orang otomatis memakai nama itu sebagai penerima.
@@ -136,3 +136,10 @@ Menu **Kwitansi** membuat kwitansi dinas **langsung dari BKU**:
 5. Klik **Simpan**, lalu **Cetak terpilih**. Pilih **1 atau 2 kwitansi per lembar**.
 
 Uraian yang diubah manual bisa dikembalikan dengan tombol **↺ Kembalikan uraian otomatis**.
+
+## Perubahan v1.3.1
+
+- Menu **Impor SPTJM** sekarang bernama **Impor SPTJM & BKU**. BKU **wajib** diunggah di sini sebelum data bisa disimpan (Draf maupun Final).
+- Menu **Rekap Modal**, **Rekap PFK / NTPN**, dan **Kwitansi** tidak lagi punya tombol unggah BKU. Tombol **Unggah/Ganti BKU di Impor SPTJM & BKU** membawa Anda ke menu Impor.
+- **Rincian Pecahan Kas Tunai tidak hilang lagi.** Bila Anda memilih bulan yang sudah pernah disimpan, atau mengunggah SPTJM bulan itu lagi, data tersimpan (pecahan, BKU, rekap modal, PFK, kwitansi) otomatis dimuat, bukan ditimpa kosong.
+- Isian di Rekap Modal, PFK, dan Kwitansi tetap aman walaupun data bulan itu disimpan ulang dari menu Impor.

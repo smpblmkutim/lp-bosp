@@ -16,7 +16,7 @@ const CetakPage = (() => {
     if (!S.paper) S.paper = profil('kertas', 'A4');
     const t = current(), dana = danaOf(AppState.dana);
     if (!t) {
-      el.innerHTML = '<div class="p-md lg:p-lg"><section class="card p-xl flex flex-col items-center text-center gap-sm"><img src="icons/logo.svg" class="w-16 h-16" alt=""><p class="font-semibold">Belum ada data ' + esc(dana.nama) + ' tahun ' + AppState.tahun + ' untuk dicetak</p><a href="#/impor" class="btn-primary btn-sm mt-sm">' + ic('upload') + 'Impor SPTJM</a></section></div>';
+      el.innerHTML = '<div class="p-md lg:p-lg"><section class="card p-xl flex flex-col items-center text-center gap-sm"><img src="icons/logo.svg" class="w-16 h-16" alt=""><p class="font-semibold">Belum ada data ' + esc(dana.nama) + ' tahun ' + AppState.tahun + ' untuk dicetak</p><a href="#/impor" class="btn-primary btn-sm mt-sm">' + ic('upload') + 'Impor SPTJM & BKU</a></section></div>';
       return;
     }
     const c = docCtx(t), list = trxList(AppState.dana, AppState.tahun).sort((a, b) => a.bulan - b.bulan);
