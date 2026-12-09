@@ -89,9 +89,9 @@ Data contoh sekolah sudah terisi dari berkas yang Bapak kirim, tinggal diperiksa
    - Rincian belanja (pegawai, operasional, modal per KIB) terisi otomatis.
    - Daftar barang modal (kode rekening 5.2.x) dan setoran pajak (baris "Setor …") disiapkan.
 3. Di menu **Rekap Modal**, lengkapi data yang tidak ada di BKU: merk, type, ukuran, bahan, tanggal SPB/BATB, **nomor pesanan (PO…)**, dan **nomor invoice**. Nomor BAST (`invoice/BAST/PO`) dan NTPN (`invoice/INV/PO`) terbentuk otomatis; nomor pesanan yang diisi di Rekap Modal ikut terisi di PFK.
-4. Di menu **Rekap PFK / NTPN**, pilih jenis setiap setoran:
-   - **Belanja SIPLah**: E-Billing = "Belanja Siplah", NTPN = `invoice/INV/nomor pesanan` (otomatis).
-   - **Non-SIPLah** (PPh 21, PPh 23, PPN non-SIPLah, dll.): isi **Kode Billing** (15 digit) dan **NTPN** (16 karakter) dari bukti setor. Uraian diambil dari BKU apa adanya, misalnya "Setor PPh 23 Konsumsi Rapat …".
+4. Di menu **Rekap PFK / NTPN**, jenis setiap setoran (**SIPLah** atau **Non-SIPLah**) ditentukan otomatis dari BKU (baris bertanda "Transaksi SIPLah"):
+   - **SIPLah**: cukup isi **Nomor Bukti Setoran (NTPN/STS)**, misalnya `13005280/INV/PO6AE7D78048178`. E-Billing otomatis "Belanja Siplah", dan nomor pesanan di uraian diambil dari NTPN. Jika nomor pesanan & invoice sudah diisi di Rekap Modal, NTPN terisi otomatis.
+   - **Non-SIPLah** (PPh 21, PPh 23, PPN non-SIPLah, dll.): isi **Kode Billing** (15 digit) dan **NTPN** (16 karakter). Uraian diambil dari BKU apa adanya.
 5. **Total Rekap Belanja Modal wajib sama dengan Belanja Modal di SPTJM.** Bila berbeda, Rekap Modal tidak bisa dicetak sampai diperbaiki.
 6. Isi **Pengurus Barang** di *Pengaturan → Pejabat* (penanda tangan Rekap Modal) dan **Kecamatan** di *Profil Sekolah*.
 
@@ -122,3 +122,17 @@ Data contoh sekolah sudah terisi dari berkas yang Bapak kirim, tinggal diperiksa
 | Lupa kata sandi | Di editor Apps Script, jalankan fungsi `resetPasswordAdmin` → login kembali `bendahara` / `bosp12345` |
 | Foto SPTJM gagal dibaca | Pastikan layanan **Drive API** sudah ditambahkan (Tahap A-4). PDF selalu lebih akurat daripada foto. |
 | Halaman 404 di GitHub Pages | `index.html` harus berada di root repository (lihat Tahap C-2) |
+
+## Kwitansi Dinas (v1.3.0)
+
+Menu **Kwitansi** membuat kwitansi dinas **langsung dari BKU**:
+
+1. Buka **Kwitansi**, pilih bulan, lalu unggah **PDF BKU** bulan itu (BKU yang sudah diunggah di Impor SPTJM ikut terpakai).
+2. Setiap belanja di BKU menjadi satu kwitansi. Isian berikut terisi otomatis: No. BKU, tanggal, kode rekening, uraian, jumlah, dan terbilang.
+   - Belanja **SIPLah** diberi uraian "… pada belanja Siplah sesuai pesanan nomor PO… tanggal …". Isi **No. pesanan** dan **Tgl pesanan** bila belum terisi dari Rekap Modal/PFK.
+   - Honor yang di BKU tertulis atas nama orang otomatis memakai nama itu sebagai penerima.
+3. Isi **Penerima**. Pakai kotak **Isi penerima sekaligus** untuk mengisi semua baris yang masih kosong.
+4. **No Urut** berlanjut otomatis dari bulan sebelumnya. Boleh diganti manual.
+5. Klik **Simpan**, lalu **Cetak terpilih**. Pilih **1 atau 2 kwitansi per lembar**.
+
+Uraian yang diubah manual bisa dikembalikan dengan tombol **↺ Kembalikan uraian otomatis**.

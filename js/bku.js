@@ -118,7 +118,9 @@ function analyzeBku(bku) {
     if (!p.siplah) p.uraian = String(p.uraian_bku || '').replace(/\s*\(Transaksi.*?\)\s*/i, ' ').trim();   // Non-SIPLah: uraian setoran dari BKU apa adanya
     delete p._idx;
   });
-  return { S, modal, pfk };
+  // Kwitansi: satu per baris belanja (rekening 5.x). SIPLah bila No. BKU-nya tertaut setoran pajak SIPLah.
+  const kw = belanja.map(b => kwFrom(b, pfk.some(p => p.siplah && p.bukti === b.bukti)));
+  return { S, modal, pfk, kw };
 }
 function namaBarang(u) { return String(u || '').split(/-|:/)[0].trim(); }
 function modalFrom(r) {
@@ -131,6 +133,32 @@ function pfkFrom(r, idx) {
   return { key: r.tgl + '|' + r.rek + '|' + r.keluar, _idx: idx, tgl_bku: r.tgl, rek: r.rek, bukti: '', barang: '', uraian: u, uraian_bku: u, siplah, jenis, pusat: jenis !== 'Pajak Daerah', nilai: r.keluar,
     ebilling: siplah ? 'Belanja Siplah' : '', ntpn: '', po: '', inv: '' };
 }
+
+function dmyToYmd(s) { const m = String(s || '').match(/^(\d{2})-(\d{2})-(\d{4})$/); return m ? m[3] + '-' + m[2] + '-' + m[1] : ''; }
+function isNamaOrang(u) { return !/-/.test(u) && /^[A-Z][A-Za-z'.]+(\s+[A-Z][A-Za-z'.,]*){1,5}$/.test(String(u || '').trim()); }
+function kwFrom(b, siplah) {
+  const orang = isNamaOrang(b.uraian);
+  return { honor: orang, penerima_auto: orang ? b.uraian.trim() : '', key: b.bukti + '|' + b.rek + '|' + b.keluar, bukti: b.bukti, rek: b.rek, tgl_bku: dmyToYmd(b.tgl), tgl_bayar: dmyToYmd(b.tgl), uraian_bku: b.uraian, nama: namaBarang(b.uraian),
+    detail: String(b.uraian).split('-').slice(1).join('-').trim(), jumlah: b.keluar, siplah: !!siplah, penerima: orang ? b.uraian.trim() : '', uraian: '', po: '', tgl_pesanan: '', no: '' };
+}
+/** Uraian kwitansi otomatis. SIPLah: "Belanja … pada belanja Siplah sesuai pesanan nomor PO… tanggal dd/mm/yyyy". */
+function kwPo(k, t) {
+  if (k.po) return k.po;
+  const p = jget(t, 'pfk_json', []).find(x => x.bukti && x.bukti === k.bukti); const m = jget(t, 'modal_json', []).find(x => x.bukti && x.bukti === k.bukti);
+  return (p && poOf(p)) || (m && m.po) || '';
+}
+function kwTglPesanan(k, t) { if (k.tgl_pesanan) return k.tgl_pesanan; const m = jget(t, 'modal_json', []).find(x => x.bukti && x.bukti === k.bukti); return (m && m.tgl_spb) || ''; }
+function kwUraianAuto(k, t) {
+  if (k.honor) return 'Pembayaran honorarium a.n. ' + String(k.nama || '').trim();
+  const nama = String(k.nama || '').trim(), bel = /^(belanja|pembayaran|honor|biaya)/i.test(nama) ? nama : (/^(tagihan|perjalanan|jasa|langganan)/i.test(nama) ? 'Pembayaran ' : 'Belanja ') + nama;
+  if (k.siplah) {
+    const po = kwPo(k, t), tg = kwTglPesanan(k, t), d = parseYmd(tg);
+    return bel + ' pada belanja Siplah' + (po ? ' sesuai pesanan nomor ' + po : '') + (d ? ' tanggal ' + pad2(d.getDate()) + '/' + pad2(d.getMonth() + 1) + '/' + d.getFullYear() : '');
+  }
+  return bel + (k.detail ? ' ' + k.detail : '');
+}
+function kwUraian(k, t) { return k.uraian || kwUraianAuto(k, t); }
+const KW_MANUAL = ['penerima', 'uraian', 'tgl_bayar', 'tgl_pesanan', 'no', 'po', 'nama', 'jumlah'];
 
 /** Gabungkan hasil BKU baru dengan isian manual yang sudah ada (kunci sama → isian manual dipertahankan). */
 function mergeItems(oldList, newList, manualKeys) {
@@ -159,6 +187,11 @@ function bkuChecks(S, t) {
     c('Saldo kas tunai', S.tunai, t.tunai)
   ];
 }
+
+/** SIPLah atau bukan ditentukan dari baris BKU ("(Transaksi SIPLah)"); untuk isian manual dari uraiannya. */
+function isSiplah(p) { return /siplah/i.test(p.uraian_bku || p.uraian || ''); }
+/** Nomor pesanan untuk uraian SIPLah: dari NTPN (…/INV/PO…) atau dari isian lama. */
+function poOf(p) { const m = String(p.ntpn || '').match(/\/INV\/(\S+)$/i); return (m && m[1]) || p.po || ''; }
 
 /* ---------------------------------------------------------- helper data JSON di transaksi */
 function jget(t, k, d) { if (!t || !t[k]) return d; if (typeof t[k] === 'object') return t[k]; try { return JSON.parse(t[k]); } catch (e) { return d; } }

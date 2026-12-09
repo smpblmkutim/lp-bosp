@@ -11,6 +11,7 @@ const DOCS = [
   { id: 'bakas',  nama: 'Berita Acara Pemeriksaan Kas (BOS-K7C)',     singkat: 'BA Kas', land: false, def: true },
   { id: 'modal',  nama: 'Rekap Belanja Modal',                       singkat: 'Rekap Modal', land: true, def: true },
   { id: 'pfk',    nama: 'Rekapitulasi PFK / NTPN',                   singkat: 'Rekap PFK', land: true, def: true },
+  { id: 'kw',     nama: 'Kwitansi Dinas (semua, opsional)',          singkat: 'Kwitansi', land: false, def: false },
   { id: 'regsp2b', nama: 'Register SP2B Tahunan (opsional)',          singkat: 'Register SP2B', land: true, def: false }
 ];
 
@@ -254,8 +255,8 @@ function docRegSP2B(c) {
 
 /* ---------------------------------------------------------------- 8. Rekap Belanja Modal */
 function bastOf(m) { return m.bast || (m.inv && m.po ? m.inv + '/BAST/' + m.po : ''); }
-function ntpnOf(p) { return p.ntpn || (p.siplah !== false && p.inv && p.po ? p.inv + '/INV/' + p.po : ''); }
-function uraianPfk(p) { const u = String(p.uraian || '').trim(); return p.siplah !== false && /nomor pesanan$/i.test(u) && p.po ? u + ' ' + p.po : u; }
+function ntpnOf(p) { return p.ntpn || (isSiplah(p) && p.inv && p.po ? p.inv + '/INV/' + p.po : ''); }
+function uraianPfk(p) { const u = String(p.uraian || '').trim(); return isSiplah(p) && /nomor pesanan$/i.test(u) && poOf(p) ? u + ' ' + poOf(p) : u; }
 function docModal(c) {
   const items = jget(c.t, 'modal_json', []), tw = Math.ceil(c.bl / 3), pb = resolvePejabat('Pengurus Barang', c.t.dana, c.th, c.bl) || { nama: '…………………………', pakai_nip: 'Tidak' };
   const tot = {}; KIB.forEach(k => { tot[k.k] = 0; }); items.forEach(m => { tot[m.kib || 'B'] += num(m.harga); });
@@ -280,7 +281,7 @@ function fmtTglNum(s) { const d = parseYmd(s); return d ? pad2(d.getDate()) + '-
 /* ---------------------------------------------------------------- 9. Rekapitulasi PFK / NTPN */
 function docPFK(c) {
   const items = jget(c.t, 'pfk_json', []);
-  const rows = items.length ? items.map((p, i) => '<tr><td class="c">' + (i + 1) + '</td><td>' + esc(p.bukti) + '</td><td>' + esc(uraianPfk(p)) + '</td><td class="c">' + esc(p.ebilling) + '</td><td class="c">' + esc(ntpnOf(p)) + '</td>' +
+  const rows = items.length ? items.map((p, i) => '<tr><td class="c">' + (i + 1) + '</td><td>' + esc(p.bukti) + '</td><td>' + esc(uraianPfk(p)) + '</td><td class="c">' + esc(isSiplah(p) ? (p.ebilling || 'Belanja Siplah') : p.ebilling) + '</td><td class="c">' + esc(ntpnOf(p)) + '</td>' +
     (p.pusat !== false ? '<td class="c">' + esc(p.jenis) + '</td><td class="r">' + fmt(p.nilai) + '</td><td></td><td></td>' : '<td></td><td></td><td class="c">' + esc(p.jenis) + '</td><td class="r">' + fmt(p.nilai) + '</td>') + '</tr>').join('')
     : '<tr><td colspan="9" class="c" style="padding:8pt">NIHIL — tidak ada setoran pajak/PFK pada bulan ' + c.bulan + '</td></tr>';
   const tp = pfkTotal(items, true), td = pfkTotal(items, false);
@@ -296,7 +297,37 @@ function docPFK(c) {
     '<td><div>' + esc(c.kotaSekolah) + ', ' + c.tglF + '</div><div>Bendahara</div><div class="ttd-sp"></div><div class="ttd-n">' + esc(c.bend.nama) + '</div>' + nipLine(c.bend) + '</td></tr></table></div>';
 }
 
-const DOC_FN = { modal: docModal, pfk: docPFK, sp2b: docSP2B, rekap: docRekap, sptjm: docSPTJM, lra: docLRA, regkas: docRegKas, bakas: docBAKas, regsp2b: docRegSP2B };
+/* ---------------------------------------------------------------- 10. Kwitansi Dinas */
+function terbilangRp(n) { return kapital(terbilang(n)) + ' Rupiah'; }
+function kwNo(t, idx) {
+  const list = jget(t, 'kw_json', []), k = list[idx];
+  if (k && k.no) return k.no;
+  const before = trxList(t.dana, +t.tahun).filter(x => +x.bulan < +t.bulan).reduce((a, x) => a + jget(x, 'kw_json', []).length, 0);
+  return before + idx + 1;
+}
+function kwitansiBox(c, k) {
+  const sb = esc(c.dana.sebutan || 'BOSP'), tg = fmtTgl(k.tgl_bayar || k.tgl_bku || c.tgl);
+  return '<div class="kw">' +
+    '<div class="kw-head"><div class="b u">UNTUK DINAS</div><table class="kw-meta"><tr><td>Tahun Anggaran</td><td>: ' + c.th + '</td></tr><tr><td>Nomor BKU</td><td>: ' + esc(k.bukti) + '</td></tr><tr><td>Kode Rekening</td><td>: ' + esc(k.rek) + '</td></tr></table></div>' +
+    '<div class="c b u kw-title">KWITANSI / BUKTI PEMBAYARAN</div>' +
+    '<table class="kw-body"><tr><td class="kw-l">Sudah terima dari</td><td>: Bendahara ' + sb + ' ' + esc(c.sekolah) + '</td></tr>' +
+    '<tr><td class="kw-l">Terbilang</td><td><span class="kw-colon">:</span><div class="kw-terbilang">' + terbilangRp(k.jumlah) + '</div></td></tr>' +
+    '<tr><td class="kw-l">Untuk Pembayaran</td><td>: ' + esc(kwUraian(k, c.t)) + '</td></tr></table>' +
+    '<div class="kw-mid"><div class="kw-jml"><span class="kw-l">Jumlah Uang</span><span>: </span><span class="kw-rp"><b>Rp</b><b>' + fmt(k.jumlah) + '</b></span></div>' +
+    '<div class="kw-terima"><div>' + esc(c.kotaSekolah) + ', ' + tg + '</div><div>Yang menerima</div><div class="kw-sp"></div><div class="u">' + esc(k.penerima || '……………………………') + '</div></div></div>' +
+    '<div class="kw-line"></div><div class="r kw-lunas">Setuju dan lunas dibayar tanggal, ' + tg + '</div>' +
+    '<table class="kw-ttd"><tr><td><div>Mengetahui/ Menyetujui</div><div>Kepala ' + esc(c.sekolah) + '</div><div class="kw-sp"></div><div class="b u">' + esc(c.kepsek.nama) + '</div>' + nipLine(c.kepsek) + '</td>' +
+    '<td><div>&nbsp;</div><div>Bendahara ' + sb + '</div><div class="kw-sp"></div><div class="b u">' + esc(c.bend.nama) + '</div>' + nipLine(c.bend) + '</td></tr></table></div>';
+}
+/** Halaman kwitansi: 1 atau 2 kwitansi per lembar A4/F4. */
+function kwitansiPages(c, items, perPage) {
+  const per = perPage === 1 ? 1 : 2, out = [];
+  for (let i = 0; i < items.length; i += per) out.push('<div class="doc kw-doc" data-doc="kw">' + items.slice(i, i + per).map(k => kwitansiBox(c, k)).join('<div class="kw-cut"></div>') + '</div>');
+  return out.join('') || '<div class="doc kw-doc" data-doc="kw"><p class="c" style="margin-top:40mm">Belum ada data kwitansi bulan ' + c.bulan + '. Unggah BKU di menu Kwitansi.</p></div>';
+}
+function docKw(c) { return kwitansiPages(c, jget(c.t, 'kw_json', []), 2); }
+
+const DOC_FN = { kw: docKw, modal: docModal, pfk: docPFK, sp2b: docSP2B, rekap: docRekap, sptjm: docSPTJM, lra: docLRA, regkas: docRegKas, bakas: docBAKas, regsp2b: docRegSP2B };
 
 /** Cetak: salin dokumen ke #print-root, atur ukuran kertas, panggil dialog cetak browser. */
 function printDocs(html, paper) {

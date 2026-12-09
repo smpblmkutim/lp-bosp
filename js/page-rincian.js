@@ -10,6 +10,7 @@ function applyBkuTo(t, bku, a, fileName) {
   t.bku_json = { nama: fileName || '', bulan: bku.bulan, tahun: bku.tahun, sumber: bku.sumber, S, waktu: new Date().toISOString() };
   t.modal_json = mergeItems(jget(t, 'modal_json', []), a.modal, MODAL_MANUAL);
   t.pfk_json = mergeItems(jget(t, 'pfk_json', []), a.pfk, PFK_MANUAL);
+  t.kw_json = mergeItems(jget(t, 'kw_json', []), a.kw || [], KW_MANUAL);
   syncPesanan(t);
 }
 /** Nomor pesanan / invoice yang diisi di Rekap Modal dipakai juga di PFK (No. BKU sama), dan sebaliknya. */
@@ -72,28 +73,25 @@ function makeRincianPage(mode) {
 
   /* ---------------------------------------------------------- kartu setoran pajak */
   function pfkHint(p) {
-    if (p.siplah !== false) return '';
+    if (isSiplah(p)) return '';
     const eb = String(p.ebilling || '').trim(), nt = String(p.ntpn || '').trim();
     return { eb: !eb ? '<span class="text-on-warning-container">Belum diisi (15 digit angka)</span>' : /^\d{15}$/.test(eb) ? '<span class="text-status-final-text">✓ 15 digit</span>' : '<span class="text-on-error-container">Kode billing biasanya 15 digit angka (sekarang ' + eb.length + ')</span>',
       nt: !nt ? '<span class="text-on-warning-container">Belum diisi (16 karakter)</span>' : /^[A-Z0-9]{16}$/i.test(nt) ? '<span class="text-status-final-text">✓ 16 karakter</span>' : '<span class="text-on-error-container">NTPN biasanya 16 huruf/angka (sekarang ' + nt.length + ')</span>' };
   }
+  function autoNtpn(p) { return ntpnOf(Object.assign({}, p, { ntpn: '' })); }
+  function sipHint(p) { return p.ntpn ? '' : autoNtpn(p) ? '<span class="text-status-final-text">Otomatis dari Rekap Modal: ' + esc(autoNtpn(p)) + '</span>' : '<span class="text-on-warning-container">Belum diisi</span>'; }
   function pfkCard(p, i) {
-    const sip = p.siplah !== false, h = pfkHint(p);
+    const sip = isSiplah(p), h = pfkHint(p);
     return '<article class="border border-border rounded-md p-sm sm:p-md flex flex-col gap-sm bg-surface" data-i="' + i + '">' +
-      '<div class="flex items-start justify-between gap-sm"><div class="min-w-0"><div class="font-semibold text-body-md">' + (i + 1) + '. ' + esc(p.jenis) + ' — ' + esc(p.bukti || 'tanpa No. BKU') + ' <span class="' + (sip ? 'pill-final' : 'pill-draf') + ' ml-1">' + (sip ? 'SIPLah' : 'Non-SIPLah') + '</span></div><div class="text-label-sm text-on-surface-muted truncate">' + esc(p.tgl_bku || '') + (p.uraian_bku ? ' — ' + esc(p.uraian_bku) : '') + '</div></div>' +
+      '<div class="flex items-start justify-between gap-sm"><div class="min-w-0"><div class="font-semibold text-body-md">' + (i + 1) + '. ' + esc(p.jenis) + ' — ' + esc(p.bukti || 'tanpa No. BKU') + ' <span class="' + (sip ? 'pill-final' : 'pill-draf') + ' ml-1" title="Ditentukan otomatis dari BKU">' + (sip ? 'SIPLah' : 'Non-SIPLah') + '</span></div><div class="text-label-sm text-on-surface-muted truncate">' + esc(p.tgl_bku || '') + (p.uraian_bku ? ' — ' + esc(p.uraian_bku) : '') + '</div></div>' +
       '<div class="flex items-center gap-sm shrink-0"><span class="font-bold tabular-nums" data-tot>' + rp(p.nilai) + '</span><button type="button" class="icon-btn hover:!text-coral-red" data-del="' + i + '" title="Hapus">' + ic('trash') + '</button></div></div>' +
-      '<div class="seg w-max"><button type="button" data-sip="1" class="' + (sip ? 'on' : '') + '">Belanja SIPLah</button><button type="button" data-sip="0" class="' + (!sip ? 'on' : '') + '">Non-SIPLah</button></div>' +
       '<div class="grid grid-cols-2 md:grid-cols-4 gap-sm">' +
         field('No. BKU', 'bukti', p.bukti, { ph: sip ? 'BNU13' : 'BPU173' }) +
         '<label class="field field-sm"><span>Jenis pajak</span><select data-k="jenis" class="input h-9 text-body-sm">' + JENIS_PAJAK.map(j => '<option' + (j === p.jenis ? ' selected' : '') + '>' + j + '</option>').join('') + '</select></label>' +
         '<label class="field field-sm"><span>Nilai</span>' + numField('nilai', p.nilai, 'h-9 text-body-sm') + '</label>' +
-        (sip ? field('Nomor E-Billing', 'ebilling', p.ebilling, { ph: 'Belanja Siplah' }) : '<div></div>') +
-        '<label class="field field-sm col-span-2 md:col-span-4"><span>Uraian pengeluaran</span><input type="text" data-k="uraian" value="' + esc(p.uraian) + '" class="input h-9 text-body-sm" placeholder="' + (sip ? 'Setor PPN Belanja … sesuai belanja siplah nomor pesanan' : 'Setor PPh 23 Konsumsi Rapat …') + '">' + (sip ? '<span class="text-[11px] text-on-surface-muted font-normal" data-ur>Tercetak: ' + esc(uraianPfk(p)) + '</span>' : '') + '</label>' +
-        (sip
-          ? field('Nomor pesanan (PO…)', 'po', p.po, { ph: 'PO6B0388F0ADB68', mono: 1 }) + field('Nomor invoice (angka depan)', 'inv', p.inv, { ph: '13466266', mono: 1 }) +
-            field('Nomor Bukti Setoran (NTPN/STS)', 'ntpn', p.ntpn, { cls: 'col-span-2', mono: 1, ph: ntpnOf(Object.assign({}, p, { ntpn: '' })) || 'otomatis: invoice/INV/nomor pesanan' })
-          : field('Nomor E-Billing / Kode Billing (NTPN/STS)', 'ebilling', p.ebilling, { cls: 'col-span-2', ph: '028016812935100', mono: 1, max: 20, hint: h.eb }) +
-            field('Nomor Bukti Setoran / NTPN', 'ntpn', p.ntpn, { cls: 'col-span-2', ph: '7E23400PFCM2THTS', mono: 1, max: 20, hint: h.nt })) +
+        '<div class="field field-sm"><span>Nomor E-Billing</span>' + (sip ? '<div class="h-9 px-sm rounded-md bg-surface-subtle border border-border flex items-center text-body-sm">Belanja Siplah</div>' : '<input type="text" data-k="ebilling" value="' + esc(p.ebilling || '') + '" placeholder="028016812935100" maxlength="20" class="input h-9 text-body-sm font-mono"><span class="text-[11px] font-normal" data-hint="ebilling">' + h.eb + '</span>') + '</div>' +
+        '<label class="field field-sm col-span-2 md:col-span-4"><span>Uraian pengeluaran</span><input type="text" data-k="uraian" value="' + esc(p.uraian) + '" class="input h-9 text-body-sm"><span class="text-[11px] text-on-surface-muted font-normal" data-ur>Tercetak: ' + esc(uraianPfk(p)) + '</span></label>' +
+        field('Nomor Bukti Setoran (NTPN/STS)', 'ntpn', p.ntpn, { cls: 'col-span-2 md:col-span-4', mono: 1, max: 60, ph: sip ? (autoNtpn(p) || '13005280/INV/PO6AE7D78048178') : '7E23400PFCM2THTS', hint: sip ? sipHint(p) : h.nt }) +
       '</div></article>';
   }
 
@@ -104,7 +102,7 @@ function makeRincianPage(mode) {
     if (!T) { el.innerHTML = '<div class="p-md lg:p-lg"><section class="card p-xl flex flex-col items-center text-center gap-sm"><img src="icons/logo.svg" class="w-16 h-16" alt=""><p class="font-semibold">Belum ada data bulanan ' + esc(danaOf(AppState.dana).nama) + ' ' + AppState.tahun + '</p><p class="text-body-sm text-on-surface-muted">Impor SPTJM terlebih dahulu.</p><a href="#/impor" class="btn-primary btn-sm mt-sm">' + ic('upload') + 'Impor SPTJM</a></section></div>'; return; }
     const items = T[LIST], b = T.bku_json;
     const mt = modalTotal(T.modal_json), okM = mt === num(T.modal), pt = pfkTotal(T.pfk_json);
-    const nonSip = T.pfk_json.filter(p => p.siplah === false), kosong = nonSip.filter(p => !p.ebilling || !p.ntpn).length;
+    const nonSip = T.pfk_json.filter(p => !isSiplah(p)), kosong = nonSip.filter(p => !p.ebilling || !p.ntpn).length;
     const summary = isModal
       ? '<div class="px-md py-sm rounded-md border ' + (okM ? 'border-accent-teal/40 bg-status-final-bg text-status-final-text' : 'border-coral-red bg-error-container text-on-error-container') + '"><div class="text-label-sm">Total Rekap Modal / Belanja Modal SPTJM</div><div class="font-bold tabular-nums" data-sum>' + fmt(mt) + ' / ' + fmt(T.modal) + ' ' + (okM ? '✓' : '✗') + '</div></div>'
       : '<div class="px-md py-sm rounded-md border border-border bg-surface-subtle"><div class="text-label-sm text-on-surface-muted">Total PFK disetor' + (b && b.S ? ' / pajak di BKU' : '') + '</div><div class="font-bold tabular-nums" data-sum>' + fmt(pt) + (b && b.S ? ' / ' + fmt(b.S.pajakSetor) + (pt === num(b.S.pajakSetor) ? ' ✓' : ' ✗') : '') + '</div></div>' +
@@ -152,23 +150,16 @@ function makeRincianPage(mode) {
         if (k === 'po' || k === 'inv') syncPesanan(T, isModal ? 'modal' : 'pfk');
         it.manual = it.manual || !it.key; markDirty();
         if (k === 'jumlah') $('[data-sat]', card).textContent = rp(hargaSatuan(it));
-        const u = $('[data-ur]', card); if (u && (k === 'uraian' || k === 'po')) u.textContent = 'Tercetak: ' + uraianPfk(it);
-        const h = $('[data-hint="' + k + '"]', card); if (h) { const hh = pfkHint(it); h.innerHTML = k === 'ebilling' ? hh.eb : hh.nt; }
+        const u = $('[data-ur]', card); if (u && (k === 'uraian' || k === 'ntpn')) u.textContent = 'Tercetak: ' + uraianPfk(it);
+        const h = $('[data-hint="' + k + '"]', card); if (h) { const hh = pfkHint(it); h.innerHTML = isSiplah(it) ? sipHint(it) : (k === 'ebilling' ? hh.eb : hh.nt); }
         if (inp.tagName === 'SELECT') render();
       }));
       bindNumInputs(card, (k, v) => { it[k] = v; markDirty(); const s = $('[data-sat]', card); if (s) s.textContent = rp(hargaSatuan(it)); $('[data-tot]', card).textContent = rp(v); refreshSum(); });
-      $$('[data-sip]', card).forEach(btn => btn.onclick = () => {
-        const sip = btn.dataset.sip === '1'; if ((it.siplah !== false) === sip) return;
-        it.siplah = sip; it.manual = true;
-        if (sip) { it.ebilling = it.ebilling && !/^\d{10,}$/.test(it.ebilling) ? it.ebilling : 'Belanja Siplah'; if (it.barang && !/siplah/i.test(it.uraian || '')) it.uraian = 'Setor ' + it.jenis + ' Belanja ' + it.barang + ' sesuai belanja siplah nomor pesanan'; }
-        else { if (it.ebilling === 'Belanja Siplah') it.ebilling = ''; it.uraian = String(it.uraian || '').replace(/\s*sesuai belanja siplah nomor pesanan.*$/i, '').trim(); if (it.ntpn && /\/INV\//.test(it.ntpn)) it.ntpn = ''; }
-        markDirty(); render();
-      });
     });
     $$('[data-del]', el).forEach(btn => btn.onclick = () => { arr.splice(+btn.dataset.del, 1); markDirty(); render(); });
     $('[data-add]', el).onclick = () => {
       arr.push(isModal ? { key: 'M' + Date.now(), manual: true, bukti: '', rek: '5.2.02.', nama: '', jumlah: 1, harga: 0, kib: 'B', tgl_spb: '', po: '', inv: '', tgl_batb: '', bast: '', merk: '', penulis: '', type: '', ukuran: '', bahan: '' }
-        : { key: 'P' + Date.now(), manual: true, siplah: false, bukti: '', jenis: 'PPh 23', pusat: true, nilai: 0, uraian: 'Setor PPh 23 ', ebilling: '', ntpn: '', po: '', inv: '' });
+        : { key: 'P' + Date.now(), manual: true, bukti: '', jenis: 'PPh 23', pusat: true, nilai: 0, uraian: 'Setor PPh 23 ', ebilling: '', ntpn: '' });
       markDirty(); render();
       const last = $$('[data-i]', el).pop(); if (last) last.scrollIntoView({ behavior: 'smooth', block: 'center' });
     };
@@ -194,9 +185,10 @@ function makeRincianPage(mode) {
     // gabungkan dengan data terbaru agar daftar di halaman lain tidak tertimpa
     const merged = { modal_json: jget(orig, 'modal_json', []), pfk_json: jget(orig, 'pfk_json', []) };
     merged[LIST] = T[LIST];
-    if (bkuChanged) { merged.modal_json = T.modal_json; merged.pfk_json = T.pfk_json; }
+    merged.kw_json = jget(orig, 'kw_json', []);
+    if (bkuChanged) { merged.modal_json = T.modal_json; merged.pfk_json = T.pfk_json; merged.kw_json = jget(T, 'kw_json', []); }
     syncPesanan(merged, isModal ? 'modal' : 'pfk');
-    const row = Object.assign({}, orig, { modal_json: JSON.stringify(merged.modal_json), pfk_json: JSON.stringify(merged.pfk_json), bku_json: T.bku_json ? JSON.stringify(T.bku_json) : (orig.bku_json || '') });
+    const row = Object.assign({}, orig, { modal_json: JSON.stringify(merged.modal_json), pfk_json: JSON.stringify(merged.pfk_json), kw_json: JSON.stringify(merged.kw_json), bku_json: T.bku_json ? JSON.stringify(T.bku_json) : (orig.bku_json || '') });
     row.pecahan = pecahanOf(orig);
     const res = await api('saveTrx', { row });
     if (!res.success) { toast(res.message || 'Gagal menyimpan.', 'error'); return; }
