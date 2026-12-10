@@ -8,10 +8,14 @@ const JENIS_PAJAK = ['PPN', 'PPh 21', 'PPh 22', 'PPh 23', 'PPh 4(2)', 'Pajak Dae
 function applyBkuTo(t, bku, a, fileName) {
   const S = a.S;
   t.bku_json = { nama: fileName || '', bulan: bku.bulan, tahun: bku.tahun, sumber: bku.sumber, S, waktu: new Date().toISOString() };
-  t.modal_json = mergeItems(jget(t, 'modal_json', []), a.modal, MODAL_MANUAL);
+  const D = jget(t, 'dok_json', {});
+  t.modal_json = mergeItems(jget(t, 'modal_json', []), pecahModal(a.modal, D), MODAL_MANUAL);
   t.pfk_json = mergeItems(jget(t, 'pfk_json', []), a.pfk, PFK_MANUAL);
-  t.kw_json = mergeItems(jget(t, 'kw_json', []), a.kw || [], KW_MANUAL);
+  // kwitansi lama (satu per baris BKU) → kunci baru per No. BKU, agar isian penerima/tanggal tidak hilang
+  const seen = {}, oldKw = jget(t, 'kw_json', []).map(k => { if (k.manual || !k.bukti || String(k.key || '').indexOf('B|') === 0) return k; const nk = 'B|' + k.bukti; if (seen[nk]) return null; seen[nk] = 1; return Object.assign({}, k, { key: nk }); }).filter(Boolean);
+  t.kw_json = mergeItems(oldKw, a.kw || [], KW_MANUAL.filter(f => f !== 'jumlah' && f !== 'nama'));
   syncPesanan(t);
+  terapkanDok(t);
 }
 /** Nomor pesanan / invoice yang diisi di Rekap Modal dipakai juga di PFK (No. BKU sama), dan sebaliknya. */
 function syncPesanan(t, from) {
@@ -41,22 +45,23 @@ function bkuCheckHtml(t) {
 function makeRincianPage(mode) {
   const isModal = mode === 'modal';
   const LIST = isModal ? 'modal_json' : 'pfk_json';
-  let el, T = null, curId = '', dirty = false, bkuChanged = false;
+  let el, T = null, curId = '', dirty = false, bkuChanged = false, dokChanged = false;
 
   function pickTrx(id) {
     let t = id && trxById(id);
     if (!t) { const l = trxList(AppState.dana, AppState.tahun).sort((a, b) => b.bulan - a.bulan); t = l[0] || null; }
     curId = t ? t.id : '';
-    T = t ? Object.assign({}, t, { modal_json: JSON.parse(JSON.stringify(jget(t, 'modal_json', []))), pfk_json: JSON.parse(JSON.stringify(jget(t, 'pfk_json', []))), bku_json: jget(t, 'bku_json', null) }) : null;
-    dirty = false; bkuChanged = false;
+    T = t ? Object.assign({}, t, { modal_json: JSON.parse(JSON.stringify(jget(t, 'modal_json', []))), pfk_json: JSON.parse(JSON.stringify(jget(t, 'pfk_json', []))), bku_json: jget(t, 'bku_json', null), kw_json: jget(t, 'kw_json', []), dok_json: JSON.parse(JSON.stringify(jget(t, 'dok_json', {}))) }) : null;
+    dirty = false; bkuChanged = false; dokChanged = false;
   }
   const field = (label, k, v, opt = {}) => '<label class="field field-sm ' + (opt.cls || '') + '"><span>' + label + '</span><input type="' + (opt.type || 'text') + '" data-k="' + k + '" value="' + esc(v || '') + '" placeholder="' + esc(opt.ph || '') + '" class="input h-9 text-body-sm' + (opt.mono ? ' font-mono' : '') + '"' + (opt.max ? ' maxlength="' + opt.max + '"' : '') + '>' + (opt.hint ? '<span class="text-[11px] font-normal" data-hint="' + k + '">' + opt.hint + '</span>' : '') + '</label>';
 
   /* ---------------------------------------------------------- kartu barang modal */
   function modalCard(m, i) {
+    const first = m.bukti && T.modal_json.findIndex(y => y.bukti === m.bukti) === i;
     return '<article class="border border-border rounded-md p-sm sm:p-md flex flex-col gap-sm bg-surface" data-i="' + i + '">' +
       '<div class="flex items-start justify-between gap-sm"><div class="min-w-0"><div class="font-semibold text-body-md">' + (i + 1) + '. ' + esc(m.nama || 'Barang') + ' <span class="pill-final ml-1">' + esc(m.kib || 'B') + '</span></div>' +
-      '<div class="text-label-sm text-on-surface-muted truncate">' + [m.bukti, m.rek, m.tgl_bku].filter(Boolean).map(esc).join(' · ') + (m.uraian_bku ? ' — ' + esc(m.uraian_bku) : '') + '</div></div>' +
+      '<div class="text-label-sm text-on-surface-muted truncate">' + [m.bukti, m.rek, m.tgl_bku].filter(Boolean).map(esc).join(' · ') + (m.uraian_bku ? ' — ' + esc(m.uraian_bku) : '') + '</div>' + (first ? dokChips(T, m.bukti) : m.dok ? '<div class="text-[11px] text-on-surface-muted mt-1">Dari Surat Pesanan ' + esc(m.bukti) + '</div>' : '') + '</div>' +
       '<div class="flex items-center gap-sm shrink-0"><span class="font-bold tabular-nums" data-tot>' + rp(m.harga) + '</span><button type="button" class="icon-btn hover:!text-coral-red" data-del="' + i + '" title="Hapus">' + ic('trash') + '</button></div></div>' +
       '<div class="grid grid-cols-2 md:grid-cols-4 gap-sm">' +
         field('Nama/jenis barang', 'nama', m.nama, { cls: 'col-span-2' }) + field('Merk', 'merk', m.merk) + field('Type barang', 'type', m.type) +
@@ -117,7 +122,8 @@ function makeRincianPage(mode) {
       '<div class="grid grid-cols-1 xl:grid-cols-12 gap-md lg:gap-lg items-start">' +
       '<section class="xl:col-span-4 card p-md flex flex-col gap-md xl:sticky xl:top-20"><h2 class="card-h">Buku Kas Umum (BKU)</h2>' +
         (b ? bkuCheckHtml(T) : '<div class="alert-warning">' + ic('alert') + '<span>Belum ada BKU untuk bulan ini.</span></div>') +
-        '<a href="#/impor/edit/' + T.id + '" class="btn-outline btn-sm">' + ic('upload') + (b ? 'Ganti BKU' : 'Unggah BKU') + ' di Impor SPTJM & BKU</a></section>' +
+        '<a href="#/impor/edit/' + T.id + '" class="btn-outline btn-sm">' + ic('upload') + (b ? 'Ganti BKU' : 'Unggah BKU') + ' di Impor SPTJM & BKU</a>' +
+        (isModal ? '<div class="pt-sm border-t border-border flex flex-col gap-sm"><span class="text-label-lg">Dokumen SIPLah</span><span class="text-label-sm text-on-surface-muted">Unggah BAST / Surat Pesanan: nomor & tanggal pesanan, nomor & tanggal BAST, serta rincian barang terisi otomatis.</span><label class="btn-outline btn-sm cursor-pointer"><input type="file" accept="application/pdf" multiple class="sr-only" data-dokall>' + ic('upload') + 'Unggah SP / BAST</label></div>' : '') + '</section>' +
       '<section class="xl:col-span-8 card p-md flex flex-col gap-md"><div class="flex flex-wrap items-center justify-between gap-sm pb-sm border-b border-border"><h2 class="font-headline text-title-md">' + (isModal ? 'Daftar Barang Modal' : 'Daftar Setoran Pajak (PFK)') + '</h2><button type="button" class="btn-outline btn-sm" data-add>' + ic('plus') + (isModal ? 'Tambah barang' : 'Tambah setoran') + '</button></div>' +
         (items.length ? items.map(isModal ? modalCard : pfkCard).join('')
           : '<p class="text-body-sm text-on-surface-muted">' + (isModal ? (num(T.modal) ? 'Belum ada rincian barang. Unggah BKU di menu Impor SPTJM & BKU, atau tambah manual.' : 'Tidak ada belanja modal bulan ini — Rekap Modal tercetak "NIHIL".') : 'Belum ada setoran pajak. Unggah BKU di menu Impor SPTJM & BKU, atau tambah manual — bila memang tidak ada, Rekap PFK tercetak "NIHIL".') + '</p>') + '</section></div></div>' +
@@ -159,6 +165,9 @@ function makeRincianPage(mode) {
       const last = $$('[data-i]', el).pop(); if (last) last.scrollIntoView({ behavior: 'smooth', block: 'center' });
     };
     $('[data-save]', el).onclick = e => busy(e.currentTarget, 'Menyimpan…', save);
+    const dokDone = () => { dokChanged = true; markDirty(); render(); };
+    bindDokChips(el, T, dokDone);
+    const da = $('[data-dokall]', el); if (da) da.onchange = async () => { if (!da.files.length) return; const n = await unggahDokSiplah(T, da.files); if (n) dokDone(); };
   }
 
   async function onBku(file) {
@@ -182,8 +191,10 @@ function makeRincianPage(mode) {
     merged[LIST] = T[LIST];
     merged.kw_json = jget(orig, 'kw_json', []);
     if (bkuChanged) { merged.modal_json = T.modal_json; merged.pfk_json = T.pfk_json; merged.kw_json = jget(T, 'kw_json', []); }
+    if (dokChanged) { merged.dok_json = T.dok_json; if (!bkuChanged) merged[isModal ? 'pfk_json' : 'modal_json'] = jget(orig, isModal ? 'pfk_json' : 'modal_json', []); merged[LIST] = T[LIST]; terapkanDok(merged); }
     syncPesanan(merged, isModal ? 'modal' : 'pfk');
     const row = Object.assign({}, orig, { modal_json: JSON.stringify(merged.modal_json), pfk_json: JSON.stringify(merged.pfk_json), kw_json: JSON.stringify(merged.kw_json), bku_json: T.bku_json ? JSON.stringify(T.bku_json) : (orig.bku_json || '') });
+    if (dokChanged) row.dok_json = JSON.stringify(T.dok_json);
     row.pecahan = pecahanOf(orig);
     const res = await api('saveTrx', { row });
     if (!res.success) { toast(res.message || 'Gagal menyimpan.', 'error'); return; }

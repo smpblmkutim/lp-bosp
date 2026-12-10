@@ -320,9 +320,27 @@ function kwitansiBox(c, k) {
     '<td><div>&nbsp;</div><div>Bendahara ' + sb + '</div><div class="kw-sp"></div><div class="b u">' + esc(c.bend.nama) + '</div>' + nipLine(c.bend) + '</td></tr></table></div>';
 }
 /** Halaman kwitansi: 1 atau 2 kwitansi per lembar A4/F4. */
-function kwitansiPages(c, items, perPage) {
+/** Lampiran rincian kwitansi (barang di Surat Pesanan atau baris BKU yang digabung). */
+function kwLampiran(c, k) {
+  const R = kwRinci(k, c.t), x = dokOf(c.t, k.bukti), idx = jget(c.t, 'kw_json', []).findIndex(x => x === k || (k.key && x.key === k.key)), tot = R.reduce((a, i) => a + num(i.total), 0);
+  const tg = s => fmtTgl(s) || '-', po = kwPo(k, c.t), tp = kwTglPesanan(k, c.t);
+  return '<div class="doc kw-doc kw-lamp" data-doc="kw">' +
+    '<div class="c b u" style="font-size:11pt">LAMPIRAN KWITANSI</div><div class="c" style="margin-bottom:4mm">Rincian Belanja ' + esc(k.bukti || '') + '</div>' +
+    '<table class="kw-meta" style="margin-bottom:3mm"><tr><td>No. Urut Kwitansi</td><td>: ' + (idx > -1 ? kwNo(c.t, idx) : (k.no || '-')) + '</td></tr><tr><td>Nomor BKU</td><td>: ' + esc(k.bukti || '-') + '</td></tr><tr><td>Kode Rekening</td><td>: ' + esc(k.rek || '-') + '</td></tr>' +
+      (po ? '<tr><td>Nomor Pesanan</td><td>: ' + esc(po) + (tp ? ', tanggal ' + tg(tp) : '') + '</td></tr>' : '') +
+      (x.bast ? '<tr><td>Nomor BAST</td><td>: ' + esc(x.bast.no) + ', tanggal ' + tg(x.bast.tgl) + '</td></tr>' : '') +
+      ((x.sp && x.sp.penyedia) || (x.bast && x.bast.penyedia) ? '<tr><td>Penyedia</td><td>: ' + esc((x.sp && x.sp.penyedia) || x.bast.penyedia) + ((x.sp && x.sp.toko) ? ' (SIPLah ' + esc(x.sp.toko) + ')' : '') + '</td></tr>' : '') + '</table>' +
+    '<table class="tbl kw-tbl"><thead><tr><th style="width:8mm">No</th><th>Uraian Barang/Jasa</th><th style="width:22mm">Banyaknya</th><th style="width:27mm">Harga Satuan</th><th style="width:29mm">Jumlah</th></tr></thead><tbody>' +
+      R.map((i, n) => '<tr><td class="c">' + (n + 1) + '</td><td>' + esc(i.nama) + '</td><td class="c">' + (i.qty || '') + ' ' + esc(i.sat || '') + '</td><td class="r">' + (i.harga ? fmt(i.harga) : '') + '</td><td class="r">' + (i.total ? fmt(i.total) : '') + '</td></tr>').join('') +
+      '<tr><td colspan="4" class="r b">Jumlah</td><td class="r b">' + fmt(tot || k.jumlah) + '</td></tr></tbody></table>' +
+    (tot && tot !== num(k.jumlah) ? '<p style="margin-top:2mm;font-size:8pt">Catatan: jumlah rincian ' + fmt(tot) + ' berbeda dengan jumlah kwitansi ' + fmt(k.jumlah) + '.</p>' : '') +
+    '<table class="kw-ttd" style="margin-top:8mm"><tr><td></td><td><div>' + esc(c.kotaSekolah) + ', ' + fmtTgl(k.tgl_bayar || k.tgl_bku || c.tgl) + '</div><div>Bendahara ' + esc(c.dana.sebutan || 'BOSP') + '</div><div class="kw-sp"></div><div class="b u">' + esc(c.bend.nama) + '</div>' + nipLine(c.bend) + '</td></tr></table></div>';
+}
+function kwPerluLampiran(k, t) { return kwRinci(k, t).length >= KW_LAMPIRAN_MIN; }
+function kwitansiPages(c, items, perPage, opt = {}) {
   const per = perPage === 1 ? 1 : 2, out = [];
   for (let i = 0; i < items.length; i += per) out.push('<div class="doc kw-doc" data-doc="kw">' + items.slice(i, i + per).map(k => kwitansiBox(c, k)).join('<div class="kw-cut"></div>') + '</div>');
+  if (opt.lampiran !== false) items.filter(k => kwPerluLampiran(k, c.t)).forEach(k => out.push(kwLampiran(c, k)));
   return out.join('') || '<div class="doc kw-doc" data-doc="kw"><p class="c" style="margin-top:40mm">Belum ada data kwitansi bulan ' + c.bulan + '. Unggah BKU di menu Impor SPTJM & BKU.</p></div>';
 }
 function docKw(c) { return kwitansiPages(c, jget(c.t, 'kw_json', []), 2); }

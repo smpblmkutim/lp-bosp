@@ -5,14 +5,14 @@
    Rute: #/kwitansi · #/kwitansi/ID
    ========================================================================== */
 const KwitansiPage = (() => {
-  let el, T = null, curId = '', dirty = false, bkuChanged = false, sel = new Set(), per = 2, lmode = 'same', selFor = '';
+  let el, T = null, curId = '', dirty = false, bkuChanged = false, dokChanged = false, sel = new Set(), per = 2, lmode = 'same', selFor = '';
 
   function pickTrx(id) {
     let t = id && trxById(id);
     if (!t) { const l = trxList(AppState.dana, AppState.tahun).sort((a, b) => b.bulan - a.bulan); t = l[0] || null; }
     curId = t ? t.id : '';
-    T = t ? Object.assign({}, t, { kw_json: JSON.parse(JSON.stringify(jget(t, 'kw_json', []))), modal_json: jget(t, 'modal_json', []), pfk_json: jget(t, 'pfk_json', []), bku_json: jget(t, 'bku_json', null) }) : null;
-    dirty = false; bkuChanged = false;
+    T = t ? Object.assign({}, t, { kw_json: JSON.parse(JSON.stringify(jget(t, 'kw_json', []))), modal_json: JSON.parse(JSON.stringify(jget(t, 'modal_json', []))), pfk_json: JSON.parse(JSON.stringify(jget(t, 'pfk_json', []))), bku_json: jget(t, 'bku_json', null), dok_json: JSON.parse(JSON.stringify(jget(t, 'dok_json', {}))) }) : null;
+    dirty = false; bkuChanged = false; dokChanged = false;
     const n = T ? T.kw_json.length : 0; if (selFor !== curId + ':' + n) { sel = new Set(Array.from({ length: n }, (_, i) => i)); selFor = curId + ':' + n; }
   }
   function namaPenerima() {
@@ -28,12 +28,12 @@ const KwitansiPage = (() => {
         '<label class="flex items-center gap-1 mt-1.5 text-[11px] text-on-surface-muted cursor-pointer"><input type="checkbox" data-same' + (k.tgl_lunas ? '' : ' checked') + ' class="w-3.5 h-3.5 rounded-sm border-border text-primary">Lunas = tgl diterima</label>' +
         (k.tgl_lunas ? '<div class="text-[11px] text-on-surface-muted mt-1 mb-0.5">Lunas dibayar</div><input type="date" data-k="tgl_lunas" value="' + esc(k.tgl_lunas) + '" class="input h-9 w-36 text-body-sm">' : '') +
         '<div class="text-[11px] text-on-surface-muted mt-1">BKU: ' + fmtTgl(k.tgl_bku) + '</div></td>' +
-      '<td class="td text-body-sm whitespace-nowrap">' + esc(k.rek) + '<div class="mt-1"><span class="' + (k.siplah ? 'pill-final' : 'pill-belum') + '">' + (k.siplah ? 'SIPLah' : 'Non-SIPLah') + '</span></div></td>' +
+      '<td class="td text-body-sm whitespace-nowrap">' + esc(k.rek) + '<div class="mt-1"><span class="' + (kwSiplah(k, T) ? 'pill-final' : 'pill-belum') + '">' + (kwSiplah(k, T) ? 'SIPLah' : 'Non-SIPLah') + '</span>' + (k.rinci ? '<div class="text-[11px] text-on-surface-muted mt-1">' + k.rinci.length + ' baris BKU digabung</div>' : '') + '</div></td>' +
       '<td class="td min-w-[300px]"><textarea data-k="uraian" rows="3" class="input h-auto py-1 text-body-sm leading-snug">' + esc(kwUraian(k, T)) + '</textarea>' +
         '<div class="flex flex-wrap items-center gap-sm mt-1 text-[11px] text-on-surface-muted">' + (urAuto ? '<span>Uraian otomatis</span>' : '<button type="button" data-auto class="text-primary font-semibold hover:underline">↺ Kembalikan uraian otomatis</button>') +
-        (k.siplah ? '<label class="inline-flex items-center gap-1">Tgl pesanan <input type="date" data-k="tgl_pesanan" value="' + esc(kwTglPesanan(k, T)) + '" class="h-7 rounded border border-border px-1 text-[11px]"></label>' +
+        (kwSiplah(k, T) ? '<label class="inline-flex items-center gap-1">Tgl pesanan <input type="date" data-k="tgl_pesanan" value="' + esc(kwTglPesanan(k, T)) + '" class="h-7 rounded border border-border px-1 text-[11px]"></label>' +
           '<label class="inline-flex items-center gap-1">No. pesanan <input data-k="po" value="' + esc(k.po || '') + '" placeholder="' + esc(kwPo(Object.assign({}, k, { po: '' }), T) || 'PO…') + '" class="h-7 w-40 rounded border border-border px-1 font-mono text-[11px]"></label>' : '') +
-        '</div><div class="text-[11px] text-on-surface-muted truncate max-w-[420px] mt-0.5" title="' + esc(k.uraian_bku || '') + '">BKU: ' + esc(k.uraian_bku || '-') + '</div></td>' +
+        '</div><div class="text-[11px] text-on-surface-muted truncate max-w-[420px] mt-0.5" title="' + esc(k.uraian_bku || '') + '">BKU: ' + esc(k.uraian_bku || '-') + '</div>' + (k.bukti ? dokChips(T, k.bukti) : '') + '</td>' +
       '<td class="td text-right font-semibold tabular-nums whitespace-nowrap">' + fmt(k.jumlah) + '</td>' +
       '<td class="td text-body-sm min-w-[180px]">' + terbilangRp(k.jumlah) + '</td>' +
       '<td class="td"><input data-k="penerima" list="kw-penerima" value="' + esc(k.penerima || '') + '" placeholder="Nama penerima" class="input h-9 w-48 text-body-sm' + (k.penerima ? '' : ' border-amber') + '"></td>' +
@@ -57,6 +57,9 @@ const KwitansiPage = (() => {
       '<section class="xl:col-span-3 card p-md flex flex-col gap-md xl:sticky xl:top-20"><h2 class="card-h">Buku Kas Umum (BKU)</h2>' +
         (b ? '<div class="alert-info">' + ic('checkCircle') + '<span>Satu kwitansi untuk setiap belanja di BKU.</span></div><p class="text-label-sm text-on-surface-muted">Sumber: ' + esc(b.nama || 'BKU') + '</p>' : '<div class="alert-warning">' + ic('alert') + '<span>Belum ada BKU untuk bulan ini.</span></div>') +
         '<a href="#/impor/edit/' + T.id + '" class="btn-outline btn-sm">' + ic('upload') + (b ? 'Ganti BKU' : 'Unggah BKU') + ' di Impor SPTJM & BKU</a>' +
+        '<div class="pt-sm border-t border-border flex flex-col gap-sm"><span class="text-label-lg">Dokumen SIPLah</span><span class="text-label-sm text-on-surface-muted">Surat Pesanan (PO) & BAST dari marketplace SIPLah mana pun. Boleh pilih banyak file sekaligus — aplikasi mencocokkannya ke No. BKU.</span>' +
+          '<label class="btn-outline btn-sm cursor-pointer"><input type="file" accept="application/pdf" multiple class="sr-only" data-dokall>' + ic('upload') + 'Unggah SP / BAST</label>' +
+          '<span class="text-label-sm text-on-surface-muted">' + Object.keys(T.dok_json || {}).length + ' belanja sudah berdokumen</span></div>' +
         '<div class="pt-sm border-t border-border flex flex-col gap-sm"><span class="text-label-lg">Isi penerima sekaligus</span><input id="kw-bulk" list="kw-penerima" class="input h-9 text-body-sm" placeholder="Nama penerima"><button type="button" class="btn-outline btn-sm" data-bulk>Isi untuk yang masih kosong</button></div>' +
         '<div class="pt-sm border-t border-border flex flex-col gap-sm"><span class="text-label-lg">Atur tanggal <span class="text-label-sm text-on-surface-muted font-normal">(kwitansi terpilih)</span></span>' +
           '<label class="field field-sm"><span>Tanggal diterima</span><div class="flex gap-xs"><input type="date" id="kw-tgl-t" class="input h-9 text-body-sm flex-1"><button type="button" class="btn-outline btn-sm" data-tgl-t>Terapkan</button></div></label>' +
@@ -109,19 +112,22 @@ const KwitansiPage = (() => {
     $('[data-tgl-l]', el).onclick = () => { const v = $('#kw-tgl-l', el).value; if (!v) return toast('Pilih tanggal lunas dulu.', 'warning'); const l = target(); l.forEach(k => { k.tgl_lunas = v; }); if (l.length) { markDirty(); render(); toast('Tanggal lunas ' + l.length + ' kwitansi diubah ke ' + fmtTgl(v) + '.', 'info'); } };
     $('[data-tgl-same]', el).onclick = () => { const l = target(); l.forEach(k => { k.tgl_lunas = ''; }); if (l.length) { markDirty(); render(); toast('Tanggal lunas ' + l.length + ' kwitansi disamakan dengan tanggal diterima.', 'info'); } };
     $('[data-save]', el).onclick = e => busy(e.currentTarget, 'Menyimpan…', save);
+    const dokDone = () => { dokChanged = true; markDirty(); render(); };
+    bindDokChips(el, T, dokDone);
+    const da = $('[data-dokall]', el); if (da) da.onchange = async () => { if (!da.files.length) return; const n = await unggahDokSiplah(T, da.files); if (n) dokDone(); };
   }
   function ctx() { return docCtx(Object.assign({}, trxById(T.id), { kw_json: T.kw_json })); }
-  function doPrint(items, perPage) {
+  function doPrint(items, perPage, lamp = true) {
     if (!items.length) return toast('Pilih minimal satu kwitansi.', 'warning');
     const kosong = items.filter(k => !k.penerima).length;
     if (kosong) toast(kosong + ' kwitansi belum ada nama penerimanya.', 'warning', 4500);
-    printDocs(kwitansiPages(ctx(), items, perPage), profil('kertas', 'A4'));
+    printDocs(kwitansiPages(ctx(), items, perPage, { lampiran: lamp }), profil('kertas', 'A4'));
   }
 
   /** Jendela pratinjau: semua / terpilih / satu kwitansi, 1–2 per lembar, zoom, lalu cetak. */
   function preview(o) {
     const K = T.kw_json; if (!K.length) return toast('Belum ada kwitansi.', 'warning');
-    const P = { scope: o.scope || 'all', one: o.one != null ? o.one : (Array.from(sel)[0] || 0), per: o.scope === 'one' ? 1 : per, zoom: 0 };
+    const P = { scope: o.scope || 'all', one: o.one != null ? o.one : (Array.from(sel)[0] || 0), per: o.scope === 'one' ? 1 : per, zoom: 0, lamp: true };
     const paper = profil('kertas', 'A4');
     const wrap = document.createElement('div');
     wrap.className = 'fixed inset-0 z-50 bg-on-surface/50 flex items-stretch justify-center p-0 sm:p-md modal-in';
@@ -130,6 +136,7 @@ const KwitansiPage = (() => {
         '<div class="seg"><button type="button" data-sc="all">Semua (' + K.length + ')</button><button type="button" data-sc="sel">Terpilih (' + sel.size + ')</button><button type="button" data-sc="one">Satu</button></div>' +
         '<select data-onesel class="input h-9 w-auto max-w-[220px] text-body-sm">' + K.map((k, i) => '<option value="' + i + '">' + (k.no || kwNo(T, i)) + '. ' + esc(k.bukti || '-') + ' · ' + fmt(k.jumlah) + (k.penerima ? ' · ' + esc(k.penerima) : '') + '</option>').join('') + '</select>' +
         '<span class="text-label-sm text-on-surface-muted">Per lembar</span><div class="seg"><button type="button" data-pp="1">1</button><button type="button" data-pp="2">2</button></div>' +
+        '<label class="inline-flex items-center gap-1 text-label-sm cursor-pointer"><input type="checkbox" data-lamp checked class="w-4 h-4 rounded-sm border-border text-primary">Lampiran rincian</label>' +
         '<div class="flex items-center gap-xs"><button type="button" data-z="-0.1" class="btn-outline btn-sm w-9 !px-0" aria-label="Perkecil">−</button><span data-zv class="w-12 text-center text-label-sm font-semibold tabular-nums"></span><button type="button" data-z="0.1" class="btn-outline btn-sm w-9 !px-0" aria-label="Perbesar">+</button></div>' +
         '<button type="button" class="btn-primary btn-sm" data-go>' + ic('printer') + '<span data-gol>Cetak</span></button><button type="button" class="icon-btn" data-x aria-label="Tutup">' + ic('x') + '</button></div>' +
       '<div data-cv class="doc-canvas flex-1 overflow-auto"><div class="min-w-full w-max p-md lg:p-lg"><div data-zm class="flex flex-col gap-lg items-center paper-' + paper.toLowerCase() + '"></div></div></div>' +
@@ -141,13 +148,13 @@ const KwitansiPage = (() => {
       $$('[data-pp]', wrap).forEach(b => b.classList.toggle('on', +b.dataset.pp === P.per));
       const os = $('[data-onesel]', wrap); os.style.display = P.scope === 'one' ? '' : 'none'; os.value = P.one;
       const l = items(), zm = $('[data-zm]', wrap), cv = $('[data-cv]', wrap);
-      zm.innerHTML = l.length ? kwitansiPages(ctx(), l, P.per).replace(/class="doc kw-doc"/g, 'class="doc kw-doc paper-shadow"') : '<p class="p-xl text-body-md text-on-surface-muted">Belum ada kwitansi terpilih. Centang kwitansi di tabel, atau pilih Semua / Satu.</p>';
+      zm.innerHTML = l.length ? kwitansiPages(ctx(), l, P.per, { lampiran: P.lamp }).replace(/class="doc kw-doc/g, 'class="doc paper-shadow kw-doc') : '<p class="p-xl text-body-md text-on-surface-muted">Belum ada kwitansi terpilih. Centang kwitansi di tabel, atau pilih Semua / Satu.</p>';
       if (!P.zoom) P.zoom = Math.min(1, Math.max(0.3, (cv.clientWidth - 48) / (paper === 'F4' ? 813 : 794)));
       zm.style.zoom = P.zoom; $('[data-zv]', wrap).textContent = Math.round(P.zoom * 100) + '%';
-      const lembar = Math.ceil(l.length / P.per), kosong = l.filter(k => !k.penerima).length;
+      const nl = P.lamp ? l.filter(k => kwPerluLampiran(k, T)).length : 0, lembar = Math.ceil(l.length / P.per) + nl, kosong = l.filter(k => !k.penerima).length;
       $('[data-gol]', wrap).textContent = 'Cetak ' + l.length + ' kwitansi';
       $('[data-go]', wrap).disabled = !l.length;
-      $('[data-info]', wrap).innerHTML = l.length + ' kwitansi · ' + lembar + ' lembar ' + paper + (kosong ? ' · <span class="text-coral-red font-semibold">' + kosong + ' belum ada penerima</span>' : '');
+      $('[data-info]', wrap).innerHTML = l.length + ' kwitansi' + (nl ? ' + ' + nl + ' lampiran' : '') + ' · ' + lembar + ' lembar ' + paper + (kosong ? ' · <span class="text-coral-red font-semibold">' + kosong + ' belum ada penerima</span>' : '');
     };
     const close = () => { wrap.remove(); removeEventListener('keydown', esc_); };
     const esc_ = e => { if (e.key === 'Escape') close(); };
@@ -157,7 +164,8 @@ const KwitansiPage = (() => {
     $$('[data-pp]', wrap).forEach(b => b.onclick = () => { P.per = +b.dataset.pp; draw(); });
     $$('[data-z]', wrap).forEach(b => b.onclick = () => { P.zoom = Math.max(0.3, Math.min(2, Math.round((P.zoom + +b.dataset.z) * 100) / 100)); draw(); });
     $('[data-x]', wrap).onclick = close;
-    $('[data-go]', wrap).onclick = () => { const l = items(); close(); doPrint(l, P.per); };
+    $('[data-lamp]', wrap).onchange = e => { P.lamp = e.target.checked; draw(); };
+    $('[data-go]', wrap).onclick = () => { const l = items(); close(); doPrint(l, P.per, P.lamp); };
     draw();
   }
 
@@ -191,6 +199,10 @@ const KwitansiPage = (() => {
     const orig = trxById(T.id);
     const row = Object.assign({}, orig, { kw_json: JSON.stringify(T.kw_json) });
     if (bkuChanged) Object.assign(row, { modal_json: JSON.stringify(T.modal_json), pfk_json: JSON.stringify(T.pfk_json), bku_json: JSON.stringify(T.bku_json) });
+    if (dokChanged) {   // dokumen SIPLah → isi Rekap Modal & PFK terbaru
+      const m = terapkanDok({ modal_json: bkuChanged ? T.modal_json : jget(orig, 'modal_json', []), pfk_json: bkuChanged ? T.pfk_json : jget(orig, 'pfk_json', []), dok_json: T.dok_json });
+      Object.assign(row, { dok_json: JSON.stringify(T.dok_json), modal_json: JSON.stringify(m.modal_json), pfk_json: JSON.stringify(m.pfk_json) });
+    }
     row.pecahan = pecahanOf(orig);
     const res = await api('saveTrx', { row });
     if (!res.success) { toast(res.message || 'Gagal menyimpan.', 'error'); return; }

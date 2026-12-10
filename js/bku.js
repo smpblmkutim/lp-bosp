@@ -118,8 +118,10 @@ function analyzeBku(bku) {
     if (!p.siplah) p.uraian = String(p.uraian_bku || '').replace(/\s*\(Transaksi.*?\)\s*/i, ' ').trim();   // Non-SIPLah: uraian setoran dari BKU apa adanya
     delete p._idx;
   });
-  // Kwitansi: satu per baris belanja (rekening 5.x). SIPLah bila No. BKU-nya tertaut setoran pajak SIPLah.
-  const kw = belanja.map(b => kwFrom(b, pfk.some(p => p.siplah && p.bukti === b.bukti)));
+  // Kwitansi: satu per No. BKU (beberapa baris belanja dengan No. BKU sama → 1 kwitansi). SIPLah bila tertaut setoran pajak SIPLah.
+  const grp = {}, urut = [];
+  belanja.forEach(b => { const g = b.bukti || ('#' + b.idx); if (!grp[g]) { grp[g] = []; urut.push(g); } grp[g].push(b); });
+  const kw = urut.map(g => kwGroup(grp[g], pfk.some(p => p.siplah && p.bukti === grp[g][0].bukti)));
   return { S, modal, pfk, kw };
 }
 function namaBarang(u) { return String(u || '').split(/-|:/)[0].trim(); }
@@ -141,17 +143,43 @@ function kwFrom(b, siplah) {
   return { honor: orang, penerima_auto: orang ? b.uraian.trim() : '', key: b.bukti + '|' + b.rek + '|' + b.keluar, bukti: b.bukti, rek: b.rek, tgl_bku: dmyToYmd(b.tgl), tgl_bayar: dmyToYmd(b.tgl), uraian_bku: b.uraian, nama: namaBarang(b.uraian),
     detail: String(b.uraian).split('-').slice(1).join('-').trim(), jumlah: b.keluar, siplah: !!siplah, penerima: orang ? b.uraian.trim() : '', uraian: '', po: '', tgl_pesanan: '', no: '' };
 }
+function gabungNama(a) { a = a.filter((x, i) => x && a.indexOf(x) === i); return a.length < 2 ? (a[0] || '') : a.slice(0, -1).join(', ') + ' dan ' + a[a.length - 1]; }
+/** Gabungkan baris belanja ber-No. BKU sama menjadi satu kwitansi. */
+function kwGroup(list, siplah) {
+  const k = kwFrom(list[0], siplah);
+  k.key = 'B|' + (list[0].bukti || list[0].idx);
+  if (list.length < 2) return k;
+  const rek = list.map(b => b.rek).filter((x, i, a) => a.indexOf(x) === i);
+  return Object.assign(k, { honor: false, penerima: '', penerima_auto: '', rek: rek.join(', '), jumlah: list.reduce((a, b) => a + num(b.keluar), 0),
+    nama: gabungNama(list.map(b => namaBarang(b.uraian))), detail: '', uraian_bku: list.map(b => b.uraian).join(' | '),
+    rinci: list.map(b => ({ nama: String(b.uraian || '').trim(), rek: b.rek, total: num(b.keluar) })) });
+}
+/** Daftar rincian untuk lampiran kwitansi: barang di Surat Pesanan, atau baris BKU yang digabung. */
+function kwRinci(k, t) {
+  const x = dokOf(t, k.bukti);
+  if (x.sp && (x.sp.it || []).length) return spItems(x.sp);
+  if (x.bast && (x.bast.it || []).length) return bastItems(x.bast).map(i => ({ nama: i.nama, qty: i.terima || i.qty, sat: '', harga: 0, total: 0 }));
+  return (k.rinci || []).map(r => ({ nama: r.nama, qty: 1, sat: '', harga: r.total, total: r.total, rek: r.rek }));
+}
+function kwSiplah(k, t) { const x = dokOf(t, k.bukti); return !!(k.siplah || x.sp || x.bast); }
+const KW_LAMPIRAN_MIN = 4;   // rincian ≥ 4 barang → ditulis "(rincian terlampir)" dan dicetak lampiran
+
 /** Uraian kwitansi otomatis. SIPLah: "Belanja … pada belanja Siplah sesuai pesanan nomor PO… tanggal dd/mm/yyyy". */
 function kwPo(k, t) {
   if (k.po) return k.po;
+  const x = dokOf(t, k.bukti); if (x.sp && x.sp.no) return x.sp.no; if (x.bast && x.bast.ref) return x.bast.ref;
   const p = jget(t, 'pfk_json', []).find(x => x.bukti && x.bukti === k.bukti); const m = jget(t, 'modal_json', []).find(x => x.bukti && x.bukti === k.bukti);
   return (p && poOf(p)) || (m && m.po) || '';
 }
-function kwTglPesanan(k, t) { if (k.tgl_pesanan) return k.tgl_pesanan; const m = jget(t, 'modal_json', []).find(x => x.bukti && x.bukti === k.bukti); return (m && m.tgl_spb) || ''; }
+function kwTglPesanan(k, t) { if (k.tgl_pesanan) return k.tgl_pesanan; const x = dokOf(t, k.bukti); if (x.sp && x.sp.tgl) return x.sp.tgl; if (x.bast && x.bast.tgl_ref) return x.bast.tgl_ref; const m = jget(t, 'modal_json', []).find(x => x.bukti && x.bukti === k.bukti); return (m && m.tgl_spb) || ''; }
 function kwUraianAuto(k, t) {
   if (k.honor) return 'Pembayaran honorarium a.n. ' + String(k.nama || '').trim();
-  const nama = String(k.nama || '').trim(), bel = /^(belanja|pembayaran|honor|biaya)/i.test(nama) ? nama : (/^(tagihan|perjalanan|jasa|langganan)/i.test(nama) ? 'Pembayaran ' : 'Belanja ') + nama;
-  if (k.siplah) {
+  const R = kwRinci(k, t), x = dokOf(t, k.bukti);
+  let nama = String(k.nama || '').trim();
+  if (x.sp && R.length && R.length < KW_LAMPIRAN_MIN) nama = gabungNama(R.map(i => i.nama + (num(i.qty) > 1 ? ' ' + i.qty + ' ' + (i.sat || 'buah') : '')));
+  const bel0 = /^(belanja|pembayaran|honor|biaya)/i.test(nama) && !(x.sp && /^pembayaran/i.test(nama)) ? nama : (!x.sp && /^(tagihan|perjalanan|jasa|langganan)/i.test(nama) ? 'Pembayaran ' : 'Belanja ') + nama.replace(/^pembayaran\s+/i, '');
+  const bel = bel0 + (R.length >= KW_LAMPIRAN_MIN ? ' sebanyak ' + R.length + ' jenis (rincian terlampir)' : '');
+  if (kwSiplah(k, t)) {
     const po = kwPo(k, t), tg = kwTglPesanan(k, t), d = parseYmd(tg);
     return bel + ' pada belanja Siplah' + (po ? ' sesuai pesanan nomor ' + po : '') + (d ? ' tanggal ' + pad2(d.getDate()) + '/' + pad2(d.getMonth() + 1) + '/' + d.getFullYear() : '');
   }

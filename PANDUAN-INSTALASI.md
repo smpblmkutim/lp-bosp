@@ -157,3 +157,18 @@ Uraian yang diubah manual bisa dikembalikan dengan tombol **↺ Kembalikan uraia
 - Validasi Rekonsiliasi pada bulan yang belum diunggah SPTJM sekarang tampil abu-abu **"Menunggu SPTJM"**, tidak lagi centang hijau.
 - Saat mengubah data bulan yang sudah tersimpan, pilihan **Jenis Dana / Bulan / Tahun** tetap bisa diganti. Bulan yang sudah ada datanya langsung dimuat, bulan yang belum ada menjadi formulir baru.
 - Notifikasi muncul di **tengah atas**, tidak lagi menutupi nama akun.
+
+## Perubahan v1.4.0 — Dokumen SIPLah (Surat Pesanan & BAST)
+
+**Perlu deploy ulang `Kode.gs`** (ada kolom baru `dok_json`): ganti isi Kode.gs, lalu **Deploy → Manage deployments → Edit → New version → Deploy**.
+
+- Menu **Kwitansi** sekarang berada di atas **Rekap Modal**.
+- **Satu kwitansi per No. BKU.** Bila beberapa baris belanja di BKU memakai No. BKU yang sama, semuanya digabung menjadi satu kwitansi. Jumlahnya dijumlahkan dan kode rekeningnya digabung.
+- **Unggah Surat Pesanan (SP/PO) dan BAST** dalam bentuk PDF asli yang diunduh dari SIPLah (bukan hasil scan):
+  - Bisa per kwitansi (tombol **Unggah SP / BAST** di bawah uraian), atau sekaligus banyak file dari panel **Dokumen SIPLah**. Aplikasi mencocokkan dokumen ke No. BKU lewat nomor pesanan, total belanja, atau nama barang. Kalau tidak cocok, Anda diminta memilih belanjanya.
+  - Yang dibaca otomatis: nomor & tanggal pesanan, nomor & tanggal BAST, penyedia, rincian barang (nama, jumlah, satuan, harga), total, PPN, dan PPh.
+  - Sudah diuji dengan format **Toko Ladang** dan **Eurekabookhouse**. Marketplace lain dibaca dengan cara yang sama (mengenali kolom tabel); bila ada yang meleset, kirim contoh PDF-nya.
+- **Kwitansi:** uraian terisi otomatis dari SP, misalnya *"Belanja Lemari Besi OMS 2P 001 pada belanja Siplah sesuai pesanan nomor PO… tanggal 02/11/2026"*. Kalau barangnya 4 jenis atau lebih, uraian menjadi *"… sebanyak 43 jenis (rincian terlampir)"* dan **Lampiran Kwitansi** berisi tabel rincian ikut tercetak. Lampiran bisa dimatikan di jendela Pratinjau.
+- **Rekap Modal:** SP/BAST juga bisa diunggah di sini. Nomor & tanggal pesanan serta nomor & tanggal BAST terisi otomatis bila masih kosong. Bila total SP sama dengan belanja modal di BKU, baris modal dipecah per barang sesuai SP (nama, jumlah, harga).
+- **Rekap PFK:** nomor pesanan setoran pajak SIPLah dengan No. BKU yang sama terisi otomatis.
+- Klik label **SP …** / **BAST …** untuk melihat rincian yang terbaca, atau tanda **×** untuk menghapus dokumen itu.

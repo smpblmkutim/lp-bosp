@@ -1,0 +1,317 @@
+/* ============================================================================
+   Dokumen SIPLah: Surat Pesanan (SP/PO) & Berita Acara Serah Terima (BAST)
+   Pembaca umum untuk berbagai marketplace SIPLah (Toko Ladang, Eurekabookhouse,
+   dll): membaca teks PDF beserta posisinya, lalu mencari nomor, tanggal,
+   penyedia, total/pajak, dan tabel rincian barang memakai kolom kepala tabel.
+   Disimpan di trx.dok_json = { [No. BKU]: { sp: {...}, bast: {...} } }.
+   ========================================================================== */
+const BLN_ID = { januari: 1, februari: 2, maret: 3, april: 4, mei: 5, juni: 6, juli: 7, agustus: 8, september: 9, oktober: 10, november: 11, desember: 12,
+  jan: 1, feb: 2, mar: 3, apr: 4, jun: 6, jul: 7, agu: 8, agt: 8, aug: 8, sep: 9, okt: 10, oct: 10, nov: 11, des: 12, dec: 12 };
+const pad2s = n => (n < 10 ? '0' : '') + n;
+
+/** Rupiah dari teks: "Rp. 2,616,600" · "Rp102.000" · "Rp 1.500.000,00" → angka. */
+function rupiah(s) {
+  let t = String(s || '').replace(/Rp\.?/i, '').replace(/\s/g, '');
+  if (/[.,]\d{2}$/.test(t) && /[.,]\d{3}[.,]\d{2}$/.test(t)) t = t.slice(0, -3);   // buang sen ",00"
+  t = t.replace(/[^\d]/g, '');
+  return t ? +t : 0;
+}
+/** Tanggal dari teks → "yyyy-mm-dd". */
+function tglDari(s) {
+  s = String(s || '');
+  let m = s.match(/(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})/); if (m) return m[3] + '-' + pad2s(+m[2]) + '-' + pad2s(+m[1]);
+  m = s.match(/(\d{4})-(\d{2})-(\d{2})/); if (m) return m[0];
+  m = s.match(/(\d{1,2})\s*(?:bulan\s+)?([A-Za-z]{3,9})\.?\s*(?:tahun\s+)?(\d{4})/i);
+  if (m && BLN_ID[m[2].toLowerCase()]) return m[3] + '-' + pad2s(BLN_ID[m[2].toLowerCase()]) + '-' + pad2s(+m[1]);
+  return '';
+}
+
+async function readSiplahPdf(file) {
+  await loadScript(PDFJS_URL);
+  window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_URL.replace('pdf.min.js', 'pdf.worker.min.js');
+  const pdf = await window.pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+  const pages = [];
+  for (let p = 1; p <= pdf.numPages; p++) {
+    const page = await pdf.getPage(p), vp = page.getViewport({ scale: 1 }), tc = await page.getTextContent();
+    pages.push(tc.items.filter(i => (i.str || '').trim()).map(i => ({ s: i.str.trim(), x: i.transform[4], w: i.width || 0, y: vp.height - i.transform[5] })));
+  }
+  const d = parseSiplah(pages);
+  d.file = file.name;
+  return d;
+}
+
+/** Inti pembaca (tanpa browser, bisa diuji di node). pages = [[{s,x,y,w}]] */
+function parseSiplah(pages) {
+  // 1) gabungkan "Rp" yang terpisah dari angkanya, lalu susun baris teks per halaman
+  const P = pages.map((items, pi) => {
+    const it = items.map(i => Object.assign({ p: pi }, i)).sort((a, b) => a.y - b.y || a.x - b.x);
+    for (let i = 0; i < it.length - 1; i++) {
+      const a = it[i], b = it[i + 1];
+      if (/^Rp\.?$/i.test(a.s) && Math.abs(a.y - b.y) < 3 && /^[\d.,]+$/.test(b.s)) { a.s = a.s + ' ' + b.s; b.s = ''; }
+    }
+    return it.filter(i => i.s);
+  });
+  const lines = [];
+  P.forEach(items => {
+    let cur = null;
+    items.forEach(i => { if (cur && Math.abs(i.y - cur.y) < 3) cur.t.push(i); else { cur = { y: i.y, p: i.p, t: [i] }; lines.push(cur); } });
+  });
+  lines.forEach(l => { l.t.sort((a, b) => a.x - b.x); l.s = l.t.map(i => i.s).join(' ').replace(/\s+/g, ' '); });
+  const all = lines.map(l => l.s).join('\n');
+
+  const isBast = /BERITA\s+ACARA\s+SERAH\s+TERIMA|\bBAST\b/i.test(all.slice(0, 600)) && !/^\s*SURAT\s+PESANAN/i.test(all.slice(0, 120));
+  const isSp = !isBast && /SURAT\s+PESANAN|PURCHASE\s+ORDER|\bSPK\b|\bPO\b/i.test(all);
+  const find = re => { for (const l of lines) { const m = l.s.match(re); if (m) return m; } return null; };
+  const findLast = re => { let r = null; lines.forEach(l => { const m = l.s.match(re); if (m) r = m; }); return r; };
+  const val = m => (m ? String(m[m.length - 1]).trim() : '');
+
+  const d = { jenis: isBast ? 'bast' : isSp ? 'sp' : '', no: '', tgl: '', ref: '', tgl_ref: '', penyedia: '', npwp: '', toko: '', items: [], total: 0, ppn: 0, pph: 0, pph_jenis: '', dpp: 0, ongkir: 0 };
+  // marketplace
+  const host = all.match(/https?:\/\/(?:[\w-]+\.)*?(?:siplah\.)?([\w-]+)\.(?:co\.id|com|id|net|org)/i);
+  const mitra = find(/(?:mitra|penyedia)\s+SIPLah\s+(?!Tanggal|Nomor|Kepada)([A-Za-z0-9.]+(?:\s+(?!Kepada|Nomor|No\b|Tanggal)[A-Z][A-Za-z0-9.]*)?)/i);
+  d.toko = val(mitra) || (host ? host[1] : '');
+  d.toko = d.toko.replace(/\.co\.id$|\.com$/i, '');
+
+  if (d.jenis === 'sp') {
+    d.no = val(find(/(?:Nomor|No\.?)\s*(?:Surat\s+Pesanan|SP|PO|Pesanan|Order)\s*[:.]?\s*([A-Z0-9][\w\-\/.]{4,})/i)) || val(find(/\b(PO[0-9A-F]{8,})\b/));
+    d.tgl = tglDari(val(find(/Tanggal\s*(?:Surat\s+Pesanan|SP|PO|Pesanan|Pemesanan|Order)\s*[:.]?\s*(.+)$/i)));
+  } else if (d.jenis === 'bast') {
+    d.no = val(find(/^(?:NO|Nomor)\s*(?:BAST)?\s*[:.]\s*(\S+)/i)) || val(find(/\b(\S*BAST\S*)/));
+    d.ref = val(find(/Nomor\s+Surat\s+Pesanan\s*[:.]?\s*([A-Z0-9][\w\-\/.]{4,})/i)) || val(find(/\b(PO[0-9A-F]{8,})\b/));
+    d.tgl_ref = tglDari(val(find(/Tanggal\s+(?:Pemesanan|Pesanan)\s*[:.]?\s*(.+)$/i)));
+    d.tgl = tglDari(val(find(/Tanggal\s+(?:Barang\s+)?(?:di)?terima\s*[:.]?\s*(.+)$/i)))
+      || tglDari(val(find(/Pada\s+hari\s+ini.*?[Tt]anggal\s+(.+?)(?:,|sesuai|$)/i)))
+      || tglDari(val(findLast(/,\s*(\d{1,2}\s+[A-Za-z]+\s+\d{4})\s*$/)));
+    if (!d.tgl_ref) { const t = find(/^Tanggal\s*[:.]\s*(.+)$/i); if (t) d.tgl_ref = tglDari(t[1]); }
+  }
+  d.penyedia = val(find(/Nama\s+(?:Penyedia|Perusahaan|Toko|Mitra)\s*[:.]\s*(.+)$/i)).replace(/\s+(?:Nama|Alamat|NPWP|Kontak|Jabatan)\b.*$/i, '').trim();
+  if (!d.penyedia) { const i = lines.findIndex(l => /^Penyedia$/i.test(l.s)); if (i > -1 && lines[i + 1] && !/:/.test(lines[i + 1].s)) d.penyedia = lines[i + 1].s.replace(/\s{2,}.*/, ''); }
+  d.npwp = val(find(/NPWP\s+Penyedia\s*[:.]?\s*([\d.\-]{10,})/i)).replace(/\D/g, '');
+
+  // ringkasan nilai (ambil yang terakhir = bagian bawah tabel)
+  const money = re => { const m = findLast(re); return m ? rupiah(m[m.length - 1]) : 0; };
+  d.ppn = money(/^PPN\b[^:]*?(Rp\.?\s*[\d.,]+)\s*$/i);
+  const pph = findLast(/^(PPh(?:\s*Pasal)?\s*(\d+)?)\s*(Rp\.?\s*[\d.,]+)\s*$/i);
+  if (pph) { d.pph = rupiah(pph[3]); d.pph_jenis = pph[2] ? 'PPh ' + pph[2] : 'PPh 22'; }
+  d.dpp = money(/^DPP\s+(?:Nilai\s+Lain)\s*(Rp\.?\s*[\d.,]+)\s*$/i);
+  d.ongkir = money(/^(?:Biaya\s+)?(?:Pengiriman|Ongkos\s+Kirim)\s*(Rp\.?\s*[\d.,]+)\s*$/i);
+  d.total = money(/^Total\s+(?:Pembayaran|Bayar|Tagihan)\s*(Rp\.?\s*[\d.,]+)\s*$/i);
+  // "Total" dan "Pembayaran" bisa terpisah baris
+  if (!d.total) { const i = lines.findIndex(l => /^Total$/i.test(l.s)); if (i > -1) for (let j = i + 1; j < Math.min(i + 4, lines.length); j++) { const m = lines[j].s.match(/(Rp\.?\s*[\d.,]+)\s*$/); if (m) { d.total = rupiah(m[1]); break; } } }
+  const sub = money(/^(?:Sub\s*total|Total\s+Harga)\s*(Rp\.?\s*[\d.,]+)\s*$/i);
+
+  d.items = parseTabel(lines, d.jenis);
+  if (!d.total) d.total = (sub || d.items.reduce((a, i) => a + (i.total || 0), 0)) + d.ongkir;
+  return d;
+}
+
+/** Tabel rincian: baris dimulai dengan nomor urut 1, 2, 3 … di kolom "No". */
+function parseTabel(lines, jenis) {
+  const hi = lines.findIndex(l => /^No\b/i.test(l.t[0].s) && /(Uraian|Nama\s+Barang|Barang\s*\/\s*Jasa|Nama\s+Produk|Produk)/i.test(l.s));
+  if (hi < 0) return [];
+  const H = lines[hi], noX = H.t[0].x;
+  // kepala tabel bisa 2-3 baris; kumpulkan token kepala dalam 30pt
+  const head = lines.filter(l => l.p === H.p && l.y >= H.y - 14 && l.y <= H.y + 30).flatMap(l => l.t);
+  const qtyH = head.filter(t => /Jumlah|QTY|Kuantitas|Volume|Banyak|Qty/i.test(t.s) && !/Total|Harga/i.test(t.s)).sort((a, b) => a.x - b.x)[0];
+  const qtyX = qtyH ? qtyH.x : 9999;
+  const toks = [];
+  lines.forEach((l, li) => { if (li > hi || (l.p > H.p)) l.t.forEach(t => toks.push(Object.assign({ li }, t))); });
+  const stop = /^(Sub\s*total|Total|Terbilang|Pada\s+hari|Berita\s+Acara\s+Serah|Demikian|PIHAK|Hak\s+dan|Catatan|Keterangan\s*:|DPP\s+Nilai\s+Lain\s+Rp|Biaya)/i;
+  // awal baris
+  const starts = []; let n = 1;
+  toks.forEach((t, i) => { if (t.s === String(n) && Math.abs(t.x - noX) < 22) { starts.push(i); n++; } });
+  const items = [];
+  starts.forEach((si, k) => {
+    const st = toks[si], endI = k + 1 < starts.length ? starts[k + 1] : toks.length;
+    const footer = /https?:\/\/|^\d{1,2}\/\d{1,2}\/\d{2,4},?\s+\d{1,2}:\d{2}|^Halaman\b|^Page\s+\d/i;
+    let reg = toks.slice(si + 1, endI).filter(t => t.p === st.p && !footer.test(lines[t.li].s));
+    // potong di baris penutup tabel
+    const cut = reg.findIndex(t => stop.test(lines[t.li].s) && lines[t.li].t[0] === lines[t.li].t.find(z => z.s === t.s) && (t.p !== st.p || t.y > st.y + 2));
+    if (cut > -1) reg = reg.slice(0, cut);
+    if (k + 1 >= starts.length) reg = reg.filter(t => t.p === st.p && t.y < st.y + 120);
+    const nameT = reg.filter(t => t.x < qtyX - 3 && t.x > noX + 4 && !/^(DPP|PPN|PPh)\b/i.test(t.s));
+    const right = reg.filter(t => t.x >= qtyX - 12).sort((a, b) => (Math.abs(a.y - b.y) < 3 ? a.x - b.x : a.y - b.y));
+    const nama = nameT.sort((a, b) => a.y - b.y || a.x - b.x).map(t => t.s).join(' ').replace(/\s+/g, ' ').trim();
+    const ints = [], mon = []; let sat = '';
+    right.forEach(t => {
+      if (/^Rp/i.test(t.s)) mon.push(rupiah(t.s));
+      else if (/^\d+([.,]\d+)?$/.test(t.s)) ints.push(+t.s.replace(',', '.'));
+      else { const m = t.s.match(/^(\d+)\s+([A-Za-z].*)$/); if (m) { ints.push(+m[1]); sat = sat || m[2]; } else if (!sat && /^[A-Za-z][A-Za-z ./]*$/.test(t.s)) sat = t.s; }
+    });
+    if (!nama) return;
+    if (jenis === 'bast') items.push({ nama, qty: ints[0] || 0, terima: ints.length > 1 ? ints[1] : (ints[0] || 0), rusak: ints[2] || 0 });
+    else items.push({ nama, qty: ints[0] || 1, sat, harga: mon.length > 1 ? mon[mon.length - 2] : (mon[0] || 0), total: mon.length ? mon[mon.length - 1] : 0 });
+  });
+  return items;
+}
+
+/* ---------- simpan ringkas & pencocokan ---------- */
+/** Bentuk ringkas untuk disimpan (hemat ruang sel Sheets). */
+function dokRingkas(d) {
+  const o = { no: d.no, tgl: d.tgl, toko: d.toko, penyedia: d.penyedia, total: d.total, file: d.file || '' };
+  if (d.jenis === 'sp') Object.assign(o, { npwp: d.npwp, ppn: d.ppn, pph: d.pph, pph_jenis: d.pph_jenis, ongkir: d.ongkir, it: d.items.map(i => [i.nama, i.qty, i.sat, i.harga, i.total]) });
+  else Object.assign(o, { ref: d.ref, tgl_ref: d.tgl_ref, it: d.items.map(i => [i.nama, i.qty, i.terima, i.rusak]) });
+  if (d.file_id) o.file_id = d.file_id;
+  return o;
+}
+function spItems(sp) { return (sp && sp.it || []).map(a => ({ nama: a[0], qty: a[1], sat: a[2], harga: a[3], total: a[4] })); }
+function bastItems(b) { return (b && b.it || []).map(a => ({ nama: a[0], qty: a[1], terima: a[2], rusak: a[3] })); }
+function dokOf(t, bukti) { return (bukti && jget(t, 'dok_json', {})[bukti]) || {}; }
+
+/** Angka sama panjang ≥6 di kedua nomor (mis. "SP-260512981543" ~ "BAST-981543-…"). */
+function nomorMirip(a, b) {
+  const da = String(a || '').toUpperCase(), db = String(b || '').toUpperCase();
+  if (!da || !db) return false; if (da === db || da.includes(db) || db.includes(da)) return true;
+  const ga = da.match(/[0-9A-F]{6,}/g) || [], gb = db.match(/[0-9A-F]{6,}/g) || [];
+  return ga.some(x => gb.some(y => { for (let L = Math.min(x.length, y.length); L >= 6; L--) for (let i = 0; i + L <= x.length; i++) if (y.includes(x.substr(i, L))) return true; return false; }));
+}
+function namaMirip(aList, bList) {
+  const norm = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const A = aList.map(norm), B = new Set(bList.map(norm));
+  return A.length ? A.filter(x => B.has(x)).length / A.length : 0;
+}
+/** Cari No. BKU yang cocok untuk dokumen d pada transaksi t. Hasil: bukti atau ''. */
+function cocokkanDok(t, d) {
+  const K = jget(t, 'kw_json', []), D = jget(t, 'dok_json', {});
+  const nomor = d.jenis === 'sp' ? d.no : d.ref;
+  // 1) BAST ↔ SP yang sudah ada (nomor atau nama barang)
+  if (d.jenis === 'bast') {
+    const hit = Object.keys(D).find(b => D[b].sp && (nomorMirip(D[b].sp.no, d.ref || d.no) || namaMirip(d.items.map(i => i.nama), spItems(D[b].sp).map(i => i.nama)) >= 0.6));
+    if (hit) return hit;
+  }
+  // 2) nomor pesanan disebut di uraian BKU / PFK
+  if (nomor) {
+    const k = K.find(k => String(k.uraian_bku || '').toUpperCase().includes(String(nomor).toUpperCase()));
+    if (k) return k.bukti;
+    const p = jget(t, 'pfk_json', []).find(p => p.bukti && nomorMirip(poOf(p), nomor)); if (p) return p.bukti;
+  }
+  // 3) nilai total sama dengan jumlah kwitansi (SP)
+  if (d.total) { const c = K.filter(k => num(k.jumlah) === d.total); if (c.length === 1) return c[0].bukti; const s = c.filter(k => k.siplah); if (s.length === 1) return s[0].bukti; }
+  return '';
+}
+/** Pasang dokumen ke No. BKU. */
+function pasangDok(t, bukti, d) {
+  const D = Object.assign({}, jget(t, 'dok_json', {}));
+  D[bukti] = Object.assign({}, D[bukti] || {}, { [d.jenis]: dokRingkas(d) });
+  t.dok_json = D;
+  terapkanDok(t);
+}
+function hapusDok(t, bukti, jenis) {
+  const D = Object.assign({}, jget(t, 'dok_json', {}));
+  if (D[bukti]) { delete D[bukti][jenis]; if (!D[bukti].sp && !D[bukti].bast) delete D[bukti]; }
+  t.dok_json = D;
+  terapkanDok(t);
+}
+
+/**
+ * Sebarkan isi dokumen ke Rekap Modal & PFK:
+ *  - Rekap Modal: No./tgl pesanan, No./tgl BAST (bila kosong); baris BKU dipecah per barang SP bila totalnya sama.
+ *  - PFK: nomor pesanan untuk setoran pajak SIPLah dengan No. BKU sama (bila kosong).
+ */
+function terapkanDok(t) {
+  const D = jget(t, 'dok_json', {});
+  t.modal_json = pecahModal(jget(t, 'modal_json', []), D);
+  const M = t.modal_json;
+  M.forEach(m => {
+    const x = D[m.bukti]; if (!x) return;
+    if (x.sp) { if (!m.po) m.po = x.sp.no; if (!m.tgl_spb) m.tgl_spb = x.sp.tgl; }
+    if (x.bast) { if (!m.bast) m.bast = x.bast.no; if (!m.tgl_batb) m.tgl_batb = x.bast.tgl; if (!m.po && x.bast.ref) m.po = x.bast.ref; if (!m.tgl_spb && x.bast.tgl_ref) m.tgl_spb = x.bast.tgl_ref; }
+  });
+  const Pf = jget(t, 'pfk_json', []);
+  Pf.forEach(p => { const x = D[p.bukti]; if (!x) return; const no = (x.sp && x.sp.no) || (x.bast && x.bast.ref); if (no && !p.po) p.po = no; });
+  t.pfk_json = Pf;
+  return t;
+}
+/** Pecah baris modal (per No. BKU) menjadi per barang SP, bila jumlahnya sama dengan total barang SP. */
+function pecahModal(M, D) {
+  const out = [], done = new Set();
+  M.forEach(m => {
+    if (m.dok) { out.push(m); return; }                              // sudah pecahan dokumen
+    if (m.bukti && done.has(m.bukti)) return;
+    const x = m.bukti && D[m.bukti], it = x && x.sp ? spItems(x.sp) : [];
+    if (!it.length) { out.push(m); return; }
+    done.add(m.bukti);
+    const rows = M.filter(y => y.bukti === m.bukti && !y.dok);
+    if (M.some(y => y.dok && y.bukti === m.bukti)) return;            // pecahan sudah ada → baris induk tidak dipakai
+    const tot = rows.reduce((a, y) => a + num(y.harga), 0), sum = it.reduce((a, i) => a + num(i.total), 0);
+    if (it.length < 2 || rows.length !== 1 || Math.abs(tot - sum) > 1) { rows.forEach(y => out.push(y)); return; }
+    it.forEach((i, n) => out.push(Object.assign({}, m, { key: m.bukti + '|' + m.rek + '|d' + (n + 1), dok: true, nama: i.nama, jumlah: i.qty || 1, harga: num(i.total) || num(i.harga) * (i.qty || 1), satuan: i.sat || '' })));
+  });
+  const seen = new Set();
+  return out.filter(m => { if (seen.has(m.key)) return false; seen.add(m.key); return true; });
+}
+/** Ringkasan pendek dokumen untuk tampilan. */
+function dokLabel(x) {
+  if (!x) return '';
+  const tg = s => { const d = parseYmd(s); return d ? pad2(d.getDate()) + '/' + pad2(d.getMonth() + 1) + '/' + d.getFullYear() : '-'; };
+  return x.no + ' · ' + tg(x.tgl) + ' · ' + (x.it || []).length + ' barang';
+}
+
+/* ---------- alur unggah (dipakai menu Kwitansi & Rekap Modal) ---------- */
+/** Pilih No. BKU secara manual bila dokumen tidak bisa dicocokkan otomatis. */
+function pilihBuktiDok(d, opsi) {
+  return new Promise(resolve => {
+    const m = openModal('<form class="p-lg flex flex-col gap-md"><h3 class="text-title-md font-semibold">Pasangkan ' + (d.jenis === 'sp' ? 'Surat Pesanan' : 'BAST') + '</h3>' +
+      '<p class="text-body-sm text-on-surface-muted">' + esc(d.file || '') + '<br>Nomor <b>' + esc(d.no || '-') + '</b>' + (d.total ? ' · total ' + rp(d.total) : '') + ' · ' + d.items.length + ' barang. Pilih belanja BKU-nya:</p>' +
+      '<select name="b" class="input">' + opsi.map(o => '<option value="' + esc(o.bukti) + '">' + esc(o.label) + '</option>').join('') + '</select>' +
+      '<div class="flex justify-end gap-sm"><button type="button" class="btn-ghost" data-x>Lewati</button><button class="btn-primary" type="submit">Pasangkan</button></div></form>', { onClose: () => resolve('') });
+    $('[data-x]', m).onclick = () => { m.remove(); resolve(''); };
+    $('form', m).onsubmit = e => { e.preventDefault(); const v = e.target.b.value; m.remove(); resolve(v); };
+  });
+}
+/**
+ * Baca satu/lebih PDF SP/BAST, pasangkan ke No. BKU (bukti tetap bila diberikan, jika tidak dicocokkan otomatis),
+ * lalu sebarkan ke Rekap Modal & PFK. Mengembalikan jumlah dokumen yang terpasang.
+ */
+async function unggahDokSiplah(t, files, bukti) {
+  let n = 0;
+  const opsi = jget(t, 'kw_json', []).filter(k => k.bukti).map(k => ({ bukti: k.bukti, label: k.bukti + ' · ' + fmt(k.jumlah) + ' · ' + String(k.nama || k.uraian_bku || '').slice(0, 50) + (kwSiplah(k, t) ? ' (SIPLah)' : '') }));
+  for (const f of Array.from(files)) {
+    if (!/pdf$/i.test(f.type) && !/\.pdf$/i.test(f.name)) { toast(f.name + ': hanya PDF dari SIPLah.', 'error', 4500); continue; }
+    let d;
+    try { d = await readSiplahPdf(f); } catch (e) { toast(f.name + ': gagal dibaca (' + e.message + ').', 'error', 5000); continue; }
+    if (!d.jenis) { toast(f.name + ': bukan Surat Pesanan / BAST SIPLah (atau PDF hasil scan tanpa teks).', 'error', 6000); continue; }
+    const b = bukti || cocokkanDok(t, d) || (opsi.length ? await pilihBuktiDok(d, opsi) : '');
+    if (!b) { toast(f.name + ' dilewati.', 'warning'); continue; }
+    pasangDok(t, b, d); n++;
+    const k = jget(t, 'kw_json', []).find(x => x.bukti === b), jenis = d.jenis === 'sp' ? 'SP' : 'BAST';
+    toast(jenis + ' ' + (d.no || '') + ' → ' + b + ': ' + d.items.length + ' barang' + (d.jenis === 'sp' && k && d.total && num(k.jumlah) !== d.total ? '. Perhatian: total SP ' + fmt(d.total) + ' ≠ BKU ' + fmt(k.jumlah) : ''), d.jenis === 'sp' && k && d.total && num(k.jumlah) !== d.total ? 'warning' : 'info', 5500);
+    // simpan file asli ke Drive (latar belakang)
+    fileToBase64(f).then(b64 => api('uploadSumber', { base64: b64, mime: 'application/pdf', name: f.name, dana: t.dana, tahun: t.tahun }))
+      .then(r => { const x = jget(t, 'dok_json', {})[b]; if (r && r.success && x && x[d.jenis]) x[d.jenis].file_id = r.data.id; }).catch(() => {});
+  }
+  return n;
+}
+/** Tampilkan rincian dokumen yang sudah dipasang. */
+function lihatDok(t, bukti) {
+  const x = dokOf(t, bukti), tg = s => fmtTgl(s) || '-';
+  const sp = x.sp, ba = x.bast, it = spItems(sp), bi = bastItems(ba);
+  openModal('<div class="p-lg flex flex-col gap-md"><div class="flex items-start justify-between gap-sm"><h3 class="text-title-md font-semibold">Dokumen SIPLah · ' + esc(bukti) + '</h3><button type="button" class="icon-btn" data-x>' + ic('x') + '</button></div>' +
+    '<div class="grid sm:grid-cols-2 gap-sm text-body-sm">' +
+      '<div class="rounded-md border border-border p-sm"><div class="text-label-lg mb-1">Surat Pesanan</div>' + (sp ? 'No. <b>' + esc(sp.no) + '</b><br>Tanggal ' + tg(sp.tgl) + '<br>Penyedia: ' + esc(sp.penyedia || '-') + (sp.toko ? ' · ' + esc(sp.toko) : '') + '<br>Total ' + rp(sp.total) + (sp.ppn ? ' · PPN ' + rp(sp.ppn) : '') + (sp.pph ? ' · ' + esc(sp.pph_jenis) + ' ' + rp(sp.pph) : '') : '<span class="text-on-surface-muted">Belum diunggah</span>') + '</div>' +
+      '<div class="rounded-md border border-border p-sm"><div class="text-label-lg mb-1">BAST</div>' + (ba ? 'No. <b>' + esc(ba.no) + '</b><br>Tanggal diterima ' + tg(ba.tgl) + '<br>No. pesanan ' + esc(ba.ref || '-') + '<br>Penyedia: ' + esc(ba.penyedia || '-') : '<span class="text-on-surface-muted">Belum diunggah</span>') + '</div></div>' +
+    '<div class="max-h-[50vh] overflow-auto border border-border rounded-md"><table class="w-full text-body-sm"><thead><tr><th class="th">No</th><th class="th">Barang</th><th class="th text-right">Qty</th><th class="th text-right">Harga</th><th class="th text-right">Jumlah</th>' + (bi.length ? '<th class="th text-right">Diterima</th>' : '') + '</tr></thead><tbody>' +
+      (it.length ? it : bi.map(i => ({ nama: i.nama, qty: i.qty }))).map((i, n) => { const b2 = bi.find(z => z.nama.toLowerCase() === String(i.nama).toLowerCase()) || bi[n]; return '<tr class="border-t border-border"><td class="td">' + (n + 1) + '</td><td class="td">' + esc(i.nama) + '</td><td class="td text-right whitespace-nowrap">' + (i.qty || '') + ' ' + esc(i.sat || '') + '</td><td class="td text-right tabular-nums">' + (i.harga ? fmt(i.harga) : '') + '</td><td class="td text-right tabular-nums">' + (i.total ? fmt(i.total) : '') + '</td>' + (bi.length ? '<td class="td text-right">' + (b2 ? b2.terima + (b2.rusak ? ' (rusak ' + b2.rusak + ')' : '') : '-') + '</td>' : '') + '</tr>'; }).join('') +
+    '</tbody></table></div></div>', { wide: true });
+  const m = $('#modal-root').lastElementChild; $('[data-x]', m).onclick = () => m.close();
+}
+/** Potongan HTML: status dokumen + tombol unggah untuk satu No. BKU. */
+function dokChips(t, bukti) {
+  const x = dokOf(t, bukti), chip = (j, nm) => x[j]
+    ? '<span class="inline-flex items-center gap-1 rounded-full border border-accent-teal/40 bg-status-final-bg text-status-final-text px-2 py-0.5 text-[11px] font-semibold"><button type="button" data-dokview="' + esc(bukti) + '" class="hover:underline" title="Lihat rincian">' + nm + ' ' + esc(dokLabel(x[j])) + '</button><button type="button" data-dokdel="' + esc(bukti) + '|' + j + '" class="opacity-70 hover:opacity-100" title="Hapus dokumen">×</button></span>'
+    : '<span class="inline-flex items-center rounded-full border border-dashed border-border px-2 py-0.5 text-[11px] text-on-surface-muted">' + nm + ' belum</span>';
+  return '<div class="flex flex-wrap items-center gap-1 mt-1">' + chip('sp', 'SP') + chip('bast', 'BAST') +
+    '<label class="inline-flex items-center gap-1 rounded-full bg-primary/10 text-primary px-2 py-0.5 text-[11px] font-semibold cursor-pointer hover:bg-primary/20"><input type="file" accept="application/pdf" multiple class="sr-only" data-dokup="' + esc(bukti) + '">' + ic('upload', 'w-3 h-3') + 'Unggah SP / BAST</label></div>';
+}
+/** Pasang aksi pada potongan dokChips di dalam node. onChange dipanggil setelah dokumen berubah. */
+function bindDokChips(node, t, onChange) {
+  $$('[data-dokup]', node).forEach(inp => inp.onchange = async () => { const f = inp.files; if (!f.length) return; const n = await unggahDokSiplah(t, f, inp.dataset.dokup); if (n) onChange(); });
+  $$('[data-dokview]', node).forEach(b => b.onclick = () => lihatDok(t, b.dataset.dokview));
+  $$('[data-dokdel]', node).forEach(b => b.onclick = async () => {
+    const [bk, j] = b.dataset.dokdel.split('|');
+    if (!(await confirmBox({ title: 'Hapus dokumen', message: 'Hapus ' + (j === 'sp' ? 'Surat Pesanan' : 'BAST') + ' dari ' + esc(bk) + '? Isian yang sudah terisi di Rekap Modal tetap.', okText: 'Hapus', danger: true }))) return;
+    hapusDok(t, bk, j); onChange();
+  });
+}
+
+if (typeof module !== 'undefined') module.exports = { parseSiplah, rupiah, tglDari, nomorMirip, namaMirip };

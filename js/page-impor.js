@@ -277,7 +277,7 @@ const ImporPage = (() => {
       if (F._upload) { try { await Promise.race([F._upload, new Promise(r => setTimeout(r, 20000))]); } catch (e) {} }
       const row = { id: F.id || '', dana: F.dana, tahun: +F.tahun, bulan: +F.bulan, status, tgl_ttd: F.tgl_ttd, tgl_manual: F.tgl_manual || '', tgl_tutup_lalu: F.tgl_tutup_lalu || '',
         jml_terima: F.jml_terima, jml_keluar: F.jml_keluar, sisa: F.sisa, pecahan: F.pecahan, penjelasan: F.penjelasan || '', sumber_id: F.sumber_id || '', sumber_nama: F.sumber_nama || '',
-        bku_json: F.bku_json ? JSON.stringify(jget(F, 'bku_json', null)) : '', modal_json: JSON.stringify(jget(F, 'modal_json', [])), pfk_json: JSON.stringify(jget(F, 'pfk_json', [])), kw_json: JSON.stringify(jget(F, 'kw_json', [])) };
+        bku_json: F.bku_json ? JSON.stringify(jget(F, 'bku_json', null)) : '', modal_json: JSON.stringify(jget(F, 'modal_json', [])), pfk_json: JSON.stringify(jget(F, 'pfk_json', [])), kw_json: JSON.stringify(jget(F, 'kw_json', [])), dok_json: JSON.stringify(jget((F.id && trxById(F.id)) || F, 'dok_json', {})) };
       NUMS.forEach(k => { row[k] = num(F[k]); });
       // BKU tidak diganti di sesi ini → pakai rekap terbaru (mungkin sudah diubah di menu Rekap Modal / PFK / Kwitansi)
       const cur = F.id && trxById(F.id);
