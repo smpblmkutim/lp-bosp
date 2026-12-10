@@ -40,6 +40,14 @@ const ImporPage = (() => {
   function checks() {
     const c = [];
     const ok = (cond, txt, bad, lvl = 'err') => c.push({ ok: cond, txt, bad, lvl });
+    // belum ada SPTJM / angka sama sekali → validasi menunggu, jangan centang hijau
+    const ada = !!(F.sumber_nama || F.id || NUMS.some(k => k !== 'saldo_awal' && k !== 'anggaran' && num(F[k])));
+    if (!ada) {
+      c.push({ ok: false, lvl: 'wait', txt: 'Menunggu SPTJM', bad: 'Unggah SPTJM ' + BULAN[F.bulan - 1] + ' ' + F.tahun + ' (atau isi angka manual). Validasi rekonsiliasi tampil setelah angka terisi.' });
+      const bk0 = jget(F, 'bku_json', null);
+      ok(!!(bk0 && bk0.S), 'BKU bulan ini sudah diunggah', 'Unggah PDF BKU ' + BULAN[F.bulan - 1] + ' ' + F.tahun + ' dari ARKAS (wajib).');
+      return c;
+    }
     ok(num(F.pegawai) + num(F.operasional) === num(F.operasi_arkas), 'Belanja Pegawai + Operasional = Belanja Operasi ARKAS', 'Selisih ' + rp(num(F.pegawai) + num(F.operasional) - num(F.operasi_arkas)) + ' — periksa rincian belanja operasi.');
     ok(num(F.modal_pm) + num(F.modal_atl) + num(F.modal_gb) === num(F.modal), 'Rincian Belanja Modal = Belanja Modal ARKAS', 'Selisih ' + rp(num(F.modal_pm) + num(F.modal_atl) + num(F.modal_gb) - num(F.modal)) + ' — periksa rincian belanja modal.');
     ok(F.sisa === num(F.tunai) + num(F.bank) + num(F.surat_berharga), 'Saldo Awal + Penerimaan − Pengeluaran = Tunai + Bank', 'Sisa dana ' + rp(F.sisa) + ' tidak sama dengan kas ' + rp(num(F.tunai) + num(F.bank) + num(F.surat_berharga)) + '.');
@@ -79,9 +87,9 @@ const ImporPage = (() => {
       /* ----- kiri: sumber file */
       '<section class="lg:col-span-5 card p-md lg:p-lg flex flex-col gap-md lg:sticky lg:top-20">' +
         '<h2 class="card-h">' + (F.id ? 'Ubah Data Bulanan' : 'Sumber File') + '</h2>' +
-        '<div class="grid grid-cols-1 gap-sm"><label class="field field-sm"><span>Jenis Dana</span><select data-f="dana" class="input"' + (F.id ? ' disabled' : '') + '>' + danaAktif().map(d => '<option value="' + d.kode + '"' + (d.kode === F.dana ? ' selected' : '') + '>' + esc(d.nama) + '</option>').join('') + '</select></label>' +
-        '<div class="grid grid-cols-2 gap-sm"><label class="field field-sm"><span>Bulan</span><select data-f="bulan" class="input"' + (F.id ? ' disabled' : '') + '>' + BULAN.map((b, i) => '<option value="' + (i + 1) + '"' + (i + 1 === +F.bulan ? ' selected' : '') + '>' + b + '</option>').join('') + '</select></label>' +
-        '<label class="field field-sm"><span>Tahun</span><select data-f="tahun" class="input tabular-nums"' + (F.id ? ' disabled' : '') + '>' + yrs.map(y => '<option' + (y === +F.tahun ? ' selected' : '') + '>' + y + '</option>').join('') + '</select></label></div></div>' +
+        '<div class="grid grid-cols-1 gap-sm"><label class="field field-sm"><span>Jenis Dana</span><select data-f="dana" class="input">' + danaAktif().map(d => '<option value="' + d.kode + '"' + (d.kode === F.dana ? ' selected' : '') + '>' + esc(d.nama) + '</option>').join('') + '</select></label>' +
+        '<div class="grid grid-cols-2 gap-sm"><label class="field field-sm"><span>Bulan</span><select data-f="bulan" class="input">' + BULAN.map((b, i) => '<option value="' + (i + 1) + '"' + (i + 1 === +F.bulan ? ' selected' : '') + '>' + b + '</option>').join('') + '</select></label>' +
+        '<label class="field field-sm"><span>Tahun</span><select data-f="tahun" class="input tabular-nums">' + yrs.map(y => '<option' + (y === +F.tahun ? ' selected' : '') + '>' + y + '</option>').join('') + '</select></label></div></div>' +
         (dup ? '<div class="alert-warning">' + ic('alert') + '<div class="flex-1">Data ' + BULAN[F.bulan - 1] + ' ' + F.tahun + ' sudah ada. Menyimpan akan <b>menimpa</b> data lama. <a class="underline font-semibold" href="#/impor/edit/' + dup.id + '">Ubah data lama</a></div></div>' : '') +
         '<label id="drop" class="border-2 border-dashed border-border hover:border-primary rounded-md p-md bg-surface-subtle/60 transition-colors flex flex-col gap-sm cursor-pointer">' +
           '<input type="file" id="file-in" accept="application/pdf,image/*" class="sr-only">' +
@@ -132,20 +140,22 @@ const ImporPage = (() => {
     calc();
     const set = (k, v) => { const e = $('[data-out="' + k + '"]', el); if (e) e.textContent = v; };
     set('jml_terima', rp(F.jml_terima)); set('jml_keluar', rp(F.jml_keluar)); set('sisa', rp(F.sisa));
-    const pt = $('#pec-total', el), okP = F._pecahan === num(F.tunai);
-    pt.className = 'pill text-label-lg px-md py-xs tabular-nums ' + (okP ? 'bg-status-final-bg text-status-final-text' : 'bg-error-container text-on-error-container');
-    pt.textContent = 'Total ' + fmt(F._pecahan) + (okP ? ' = Sisa Kas Tunai ✓' : ' ≠ Sisa Kas Tunai (' + fmt(F.tunai) + ')');
+    const pt = $('#pec-total', el), okP = F._pecahan === num(F.tunai), kosong = !F.sumber_nama && !F.id && !num(F.tunai) && !F._pecahan;
+    pt.className = 'pill text-label-lg px-md py-xs tabular-nums ' + (kosong ? 'bg-surface-subtle text-on-surface-muted' : okP ? 'bg-status-final-bg text-status-final-text' : 'bg-error-container text-on-error-container');
+    pt.textContent = 'Total ' + fmt(F._pecahan) + (kosong ? ' · menunggu SPTJM' : okP ? ' = Sisa Kas Tunai ✓' : ' ≠ Sisa Kas Tunai (' + fmt(F.tunai) + ')');
     const cs = checks();
     $('#checks', el).innerHTML = cs.map(c => c.ok
       ? '<li class="flex items-center gap-sm px-md py-sm rounded bg-status-final-bg text-status-final-text">' + ic('checkCircle', 'w-4 h-4', 2.2) + '<span class="text-body-sm font-semibold">' + c.txt + ' ✓</span></li>'
+      : c.lvl === 'wait' ? '<li class="flex items-start gap-sm px-md py-sm rounded border border-border bg-surface-subtle text-on-surface-muted">' + ic('info', 'w-4 h-4 mt-0.5', 2.2) + '<div><div class="text-body-sm font-semibold">' + c.txt + '</div><div class="text-label-sm">' + c.bad + '</div></div></li>'
       : '<li class="flex items-start gap-sm px-md py-sm rounded border ' + (c.lvl === 'warn' ? 'border-amber bg-warning-container text-on-warning-container' : 'border-coral-red bg-error-container text-on-error-container') + '">' + ic(c.lvl === 'warn' ? 'alert' : 'xCircle', 'w-4 h-4 mt-0.5', 2.2) + '<div><div class="text-body-sm font-semibold">' + c.txt + '</div><div class="text-label-sm">' + c.bad + '</div></div></li>').join('');
-    const errs = cs.filter(c => !c.ok && c.lvl === 'err').length;
+    const errs = cs.filter(c => !c.ok && c.lvl !== 'warn').length;
     $('#save-hint', el).textContent = errs ? errs + ' validasi belum sesuai — hanya bisa disimpan sebagai Draf' : 'Semua validasi sesuai';
     $('#ttd-show', el).textContent = fmtTgl(F.tgl_ttd);
     $('#ttd-hint', el).textContent = F.tgl_manual ? 'Diatur manual' : 'Otomatis: hari kerja terakhir (' + profil('hari_kerja', '5') + ' hari kerja)';
     $('#ttd-btn', el).textContent = F.tgl_manual ? 'Kembali otomatis' : 'Ubah manual';
     const ti = $('#ttd-in', el); ti.hidden = !F.tgl_manual; ti.value = F.tgl_ttd; $('#ttd-show', el).hidden = !!F.tgl_manual;
     $$('[data-num]', el).forEach(inp => { inp.classList.toggle('input-error', false); });
+    if (cs[0].lvl === 'wait') return;
     if (!cs[0].ok) ['pegawai', 'operasional'].forEach(k => $('[data-num="' + k + '"]', el).classList.add('input-error'));
     if (!cs[1].ok) ['modal_pm', 'modal_atl', 'modal_gb'].forEach(k => $('[data-num="' + k + '"]', el).classList.add('input-error'));
     if (!cs[2].ok) ['tunai', 'bank'].forEach(k => $('[data-num="' + k + '"]', el).classList.add('input-error'));
@@ -166,11 +176,13 @@ const ImporPage = (() => {
     $$('[data-f]', el).forEach(s => s.addEventListener('change', () => {
       const k = s.dataset.f; F[k] = (k === 'bulan' || k === 'tahun') ? +s.value : s.value;
       if (k === 'dana' || k === 'bulan' || k === 'tahun') {          // ganti periode → saldo awal dari bulan lalu
-        const keep = F, ex = !keep.id && trxOf(F.dana, +F.tahun, +F.bulan);
-        if (ex) { F = fromTrx(ex); toast('Data ' + BULAN[ex.bulan - 1] + ' ' + ex.tahun + ' yang sudah tersimpan dimuat.', 'info'); render(); return; }
+        const keep = F, ex = trxOf(F.dana, +F.tahun, +F.bulan);
+        const park = () => { key = F.id ? 'edit/' + F.id : 'baru/' + F.dana + '/' + F.tahun + '/' + F.bulan; history.replaceState(null, '', '#/impor/' + key); $('#page-title').textContent = F.id ? 'Ubah Data ' + BULAN[F.bulan - 1] + ' ' + F.tahun : 'Impor SPTJM & BKU'; render(); };
+        if (ex) { F = fromTrx(ex); toast('Data ' + BULAN[ex.bulan - 1] + ' ' + ex.tahun + ' yang sudah tersimpan dimuat.', 'info'); return park(); }
+        if (keep.id) { F = blank(F.dana, +F.tahun, +F.bulan); return park(); }   // dari bulan tersimpan ke bulan kosong → formulir baru
         F = Object.assign(blank(F.dana, +F.tahun, +F.bulan), pickNums(keep), { pecahan: keep.pecahan, _read: keep._read, _arkas: keep._arkas, sumber_nama: keep.sumber_nama, sumber_id: keep.sumber_id, _thumb: keep._thumb, _foundN: keep._foundN, _upload: keep._upload });
         if (!keep._arkas.saldo_awal || keep._arkas.saldo_awal === 'bulan lalu') { const b = blank(F.dana, +F.tahun, +F.bulan); F.saldo_awal = b.saldo_awal; F._arkas.saldo_awal = b._arkas.saldo_awal; }
-        render();
+        park();
       }
     }));
     $('#ttd-btn', el).onclick = () => { F.tgl_manual = F.tgl_manual ? '' : 'Y'; refresh(); if (F.tgl_manual) $('#ttd-in', el).focus(); };
@@ -255,7 +267,7 @@ const ImporPage = (() => {
   /* ---------------------------------------------------------- simpan */
   async function save(status, btn) {
     calc();
-    const errs = checks().filter(c => !c.ok && c.lvl === 'err');
+    const errs = checks().filter(c => !c.ok && c.lvl !== 'warn');
     const bk = jget(F, 'bku_json', null);
     if (!bk || !bk.S) { toast('BKU wajib diunggah sebelum menyimpan.', 'error', 4500); $('#bku-drop', el).scrollIntoView({ behavior: 'smooth', block: 'center' }); $('#bku-drop', el).classList.add('ring-2', 'ring-coral-red'); return; }
     if (status === 'Final' && errs.length) { toast(errs.length + ' validasi belum sesuai. Perbaiki dulu, atau simpan sebagai Draf.', 'error', 4500); $('#checks', el).scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }

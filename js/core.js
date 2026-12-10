@@ -139,7 +139,7 @@ function $$(sel, root) { return Array.from((root || document).querySelectorAll(s
 
 function toast(message, type = 'success', ms = 3200) {
   const map = { success: ['bg-status-final-bg border-accent-teal/40 text-status-final-text', 'checkCircle'], error: ['bg-error-container border-coral-red text-on-error-container', 'xCircle'],
-    warning: ['bg-warning-container border-amber text-on-warning-container', 'alert'], info: ['bg-primary/10 border-primary/30 text-primary-hover', 'info'] };
+    warning: ['bg-warning-container border-amber text-on-warning-container', 'alert'], info: ['bg-surface border-primary/40 text-primary-hover', 'info'] };
   const [cls, icn] = map[type] || map.info;
   const el = document.createElement('div');
   el.className = 'toast pointer-events-auto flex items-start gap-sm px-md py-sm rounded-md border shadow-lg text-body-sm font-semibold max-w-sm ' + cls;

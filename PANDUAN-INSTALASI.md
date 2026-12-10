@@ -151,3 +151,9 @@ Uraian yang diubah manual bisa dikembalikan dengan tombol **↺ Kembalikan uraia
   - Sekaligus: di panel **Atur tanggal**, ubah tanggal diterima atau tanggal lunas untuk semua kwitansi yang dicentang. Pilih **Sama dengan diterima** atau **Tanggal lain**.
 - **Jendela Pratinjau** (tombol **Pratinjau** / **Pratinjau & Cetak**): menampilkan kwitansi persis seperti hasil cetak. Bisa memilih **Semua**, **Terpilih**, atau **Satu** kwitansi, 1 atau 2 per lembar, dengan zoom − / +. Setelah itu langsung klik **Cetak**.
 - Cetak langsung: **Cetak semua**, **Cetak terpilih**, atau ikon printer di setiap baris untuk mencetak satu kwitansi saja. Ikon mata di setiap baris menampilkan pratinjau kwitansi itu.
+
+## Perubahan v1.3.3
+
+- Validasi Rekonsiliasi pada bulan yang belum diunggah SPTJM sekarang tampil abu-abu **"Menunggu SPTJM"**, tidak lagi centang hijau.
+- Saat mengubah data bulan yang sudah tersimpan, pilihan **Jenis Dana / Bulan / Tahun** tetap bisa diganti. Bulan yang sudah ada datanya langsung dimuat, bulan yang belum ada menjadi formulir baru.
+- Notifikasi muncul di **tengah atas**, tidak lagi menutupi nama akun.
