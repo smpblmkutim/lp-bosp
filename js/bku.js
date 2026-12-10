@@ -158,7 +158,7 @@ function kwUraianAuto(k, t) {
   return bel + (k.detail ? ' ' + k.detail : '');
 }
 function kwUraian(k, t) { return k.uraian || kwUraianAuto(k, t); }
-const KW_MANUAL = ['penerima', 'uraian', 'tgl_bayar', 'tgl_pesanan', 'no', 'po', 'nama', 'jumlah'];
+const KW_MANUAL = ['penerima', 'uraian', 'tgl_bayar', 'tgl_lunas', 'tgl_pesanan', 'no', 'po', 'nama', 'jumlah'];
 
 /** Gabungkan hasil BKU baru dengan isian manual yang sudah ada (kunci sama → isian manual dipertahankan). */
 function mergeItems(oldList, newList, manualKeys) {

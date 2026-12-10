@@ -306,7 +306,7 @@ function kwNo(t, idx) {
   return before + idx + 1;
 }
 function kwitansiBox(c, k) {
-  const sb = esc(c.dana.sebutan || 'BOSP'), tg = fmtTgl(k.tgl_bayar || k.tgl_bku || c.tgl);
+  const sb = esc(c.dana.sebutan || 'BOSP'), tg = fmtTgl(k.tgl_bayar || k.tgl_bku || c.tgl), tgL = fmtTgl(k.tgl_lunas || k.tgl_bayar || k.tgl_bku || c.tgl);
   return '<div class="kw">' +
     '<div class="kw-head"><div class="b u">UNTUK DINAS</div><table class="kw-meta"><tr><td>Tahun Anggaran</td><td>: ' + c.th + '</td></tr><tr><td>Nomor BKU</td><td>: ' + esc(k.bukti) + '</td></tr><tr><td>Kode Rekening</td><td>: ' + esc(k.rek) + '</td></tr></table></div>' +
     '<div class="c b u kw-title">KWITANSI / BUKTI PEMBAYARAN</div>' +
@@ -315,7 +315,7 @@ function kwitansiBox(c, k) {
     '<tr><td class="kw-l">Untuk Pembayaran</td><td>: ' + esc(kwUraian(k, c.t)) + '</td></tr></table>' +
     '<div class="kw-mid"><div class="kw-jml"><span class="kw-l">Jumlah Uang</span><span>: </span><span class="kw-rp"><b>Rp</b><b>' + fmt(k.jumlah) + '</b></span></div>' +
     '<div class="kw-terima"><div>' + esc(c.kotaSekolah) + ', ' + tg + '</div><div>Yang menerima</div><div class="kw-sp"></div><div class="u">' + esc(k.penerima || '……………………………') + '</div></div></div>' +
-    '<div class="kw-line"></div><div class="r kw-lunas">Setuju dan lunas dibayar tanggal, ' + tg + '</div>' +
+    '<div class="kw-line"></div><div class="r kw-lunas">Setuju dan lunas dibayar tanggal, ' + tgL + '</div>' +
     '<table class="kw-ttd"><tr><td><div>Mengetahui/ Menyetujui</div><div>Kepala ' + esc(c.sekolah) + '</div><div class="kw-sp"></div><div class="b u">' + esc(c.kepsek.nama) + '</div>' + nipLine(c.kepsek) + '</td>' +
     '<td><div>&nbsp;</div><div>Bendahara ' + sb + '</div><div class="kw-sp"></div><div class="b u">' + esc(c.bend.nama) + '</div>' + nipLine(c.bend) + '</td></tr></table></div>';
 }

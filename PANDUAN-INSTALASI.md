@@ -143,3 +143,11 @@ Uraian yang diubah manual bisa dikembalikan dengan tombol **↺ Kembalikan uraia
 - Menu **Rekap Modal**, **Rekap PFK / NTPN**, dan **Kwitansi** tidak lagi punya tombol unggah BKU. Tombol **Unggah/Ganti BKU di Impor SPTJM & BKU** membawa Anda ke menu Impor.
 - **Rincian Pecahan Kas Tunai tidak hilang lagi.** Bila Anda memilih bulan yang sudah pernah disimpan, atau mengunggah SPTJM bulan itu lagi, data tersimpan (pecahan, BKU, rekap modal, PFK, kwitansi) otomatis dimuat, bukan ditimpa kosong.
 - Isian di Rekap Modal, PFK, dan Kwitansi tetap aman walaupun data bulan itu disimpan ulang dari menu Impor.
+
+## Perubahan v1.3.2 — Kwitansi
+
+- **Tanggal diterima** (di atas "Yang menerima") dan **tanggal lunas** ("Setuju dan lunas dibayar tanggal") bisa disamakan atau dibedakan.
+  - Per kwitansi: hilangkan centang **Lunas = tgl diterima**, lalu isi tanggal lunasnya.
+  - Sekaligus: di panel **Atur tanggal**, ubah tanggal diterima atau tanggal lunas untuk semua kwitansi yang dicentang. Pilih **Sama dengan diterima** atau **Tanggal lain**.
+- **Jendela Pratinjau** (tombol **Pratinjau** / **Pratinjau & Cetak**): menampilkan kwitansi persis seperti hasil cetak. Bisa memilih **Semua**, **Terpilih**, atau **Satu** kwitansi, 1 atau 2 per lembar, dengan zoom − / +. Setelah itu langsung klik **Cetak**.
+- Cetak langsung: **Cetak semua**, **Cetak terpilih**, atau ikon printer di setiap baris untuk mencetak satu kwitansi saja. Ikon mata di setiap baris menampilkan pratinjau kwitansi itu.
