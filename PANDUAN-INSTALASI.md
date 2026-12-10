@@ -184,3 +184,9 @@ Uraian yang diubah manual bisa dikembalikan dengan tombol **↺ Kembalikan uraia
 - **Kwitansi:** tabel kini muat satu layar tanpa digeser ke samping.
   - No. BKU dan kode rekening jadi satu kolom. Jumlah, terbilang, dan penerima juga jadi satu kolom.
   - Panel alat (BKU, Dokumen SIPLah, Isi penerima, Atur tanggal) pindah ke atas tabel dan bisa disembunyikan dengan tombol **Sembunyikan**.
+
+## Perubahan v1.4.2
+
+- **Rekap PFK / NTPN:** uraian pengeluaran setoran pajak SIPLah langsung berisi nomor pesanan, sama dengan yang tercetak. Contohnya *"Setor PPN Belanja Baju Kaos Jersey sesuai belanja siplah nomor pesanan PO6B0388F0ADB68"*. Uraian yang sudah tersimpan ikut dilengkapi saat menu dibuka. Klik **Simpan** untuk menyimpannya.
+- **Kwitansi:** kolom **Penerima** terisi otomatis dengan nama pihak pertama atau pemilik toko pada BAST atau Surat Pesanan, misalnya *Vicky Septya Nanda* (Pemilik Toko VISENA) atau *Suharto* (Direktur BERKAT ANDA JAYA). Nama dari BAST lebih diutamakan. Penerima yang sudah Anda isi tidak diubah.
+- SP/BAST yang diunggah sebelum versi ini belum menyimpan nama pemilik toko. Hapus (×) lalu unggah ulang dokumennya agar penerima terisi.

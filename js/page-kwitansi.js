@@ -13,6 +13,8 @@ const KwitansiPage = (() => {
     curId = t ? t.id : '';
     T = t ? Object.assign({}, t, { kw_json: JSON.parse(JSON.stringify(jget(t, 'kw_json', []))), modal_json: JSON.parse(JSON.stringify(jget(t, 'modal_json', []))), pfk_json: JSON.parse(JSON.stringify(jget(t, 'pfk_json', []))), bku_json: jget(t, 'bku_json', null), dok_json: JSON.parse(JSON.stringify(jget(t, 'dok_json', {}))) }) : null;
     dirty = false; bkuChanged = false; dokChanged = false;
+    // penerima kosong → wakil penyedia dari SP/BAST yang sudah diunggah
+    if (T) T.kw_json.forEach(k => { const w = wakilDok((T.dok_json || {})[k.bukti]); if (w && !k.penerima) { k.penerima = w; dirty = true; } });
     const n = T ? T.kw_json.length : 0; if (selFor !== curId + ':' + n) { sel = new Set(Array.from({ length: n }, (_, i) => i)); selFor = curId + ':' + n; }
   }
   function namaPenerima() {

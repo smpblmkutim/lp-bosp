@@ -54,6 +54,7 @@ function makeRincianPage(mode) {
     T = t ? Object.assign({}, t, { modal_json: JSON.parse(JSON.stringify(jget(t, 'modal_json', []))), pfk_json: JSON.parse(JSON.stringify(jget(t, 'pfk_json', []))), bku_json: jget(t, 'bku_json', null), kw_json: jget(t, 'kw_json', []), dok_json: JSON.parse(JSON.stringify(jget(t, 'dok_json', {}))) }) : null;
     dirty = false; bkuChanged = false; dokChanged = false;
     // dokumen SIPLah yang sudah ada → terapkan aturan terbaru (nama barang, pecahan per judul)
+    if (T && !isModal) { const before = JSON.stringify(T.pfk_json); lengkapiUraianPfk(T.pfk_json); if (JSON.stringify(T.pfk_json) !== before) dirty = true; }
     if (T && isModal && Object.keys(T.dok_json || {}).length) { const before = JSON.stringify(T.modal_json); terapkanDok(T); if (JSON.stringify(T.modal_json) !== before) { dokChanged = true; dirty = true; } }
   }
   const field = (label, k, v, opt = {}) => '<label class="field field-sm ' + (opt.cls || '') + '"><span>' + label + '</span><input type="' + (opt.type || 'text') + '" data-k="' + k + '" value="' + esc(v || '') + '" placeholder="' + esc(opt.ph || '') + '" class="input h-9 text-body-sm' + (opt.mono ? ' font-mono' : '') + '"' + (opt.max ? ' maxlength="' + opt.max + '"' : '') + '>' + (opt.hint ? '<span class="text-[11px] font-normal" data-hint="' + k + '">' + opt.hint + '</span>' : '') + '</label>';

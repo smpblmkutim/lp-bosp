@@ -65,7 +65,7 @@ function parseSiplah(pages) {
   const findLast = re => { let r = null; lines.forEach(l => { const m = l.s.match(re); if (m) r = m; }); return r; };
   const val = m => (m ? String(m[m.length - 1]).trim() : '');
 
-  const d = { jenis: isBast ? 'bast' : isSp ? 'sp' : '', no: '', tgl: '', ref: '', tgl_ref: '', penyedia: '', npwp: '', toko: '', items: [], total: 0, ppn: 0, pph: 0, pph_jenis: '', dpp: 0, ongkir: 0 };
+  const d = { jenis: isBast ? 'bast' : isSp ? 'sp' : '', wakil: '', jabatan: '', no: '', tgl: '', ref: '', tgl_ref: '', penyedia: '', npwp: '', toko: '', items: [], total: 0, ppn: 0, pph: 0, pph_jenis: '', dpp: 0, ongkir: 0 };
   // marketplace
   const host = all.match(/https?:\/\/(?:[\w-]+\.)*?(?:siplah\.)?([\w-]+)\.(?:co\.id|com|id|net|org)/i);
   const mitra = find(/(?:mitra|penyedia)\s+SIPLah\s+(?!Tanggal|Nomor|Kepada)([A-Za-z0-9.]+(?:\s+(?!Kepada|Nomor|No\b|Tanggal)[A-Z][A-Za-z0-9.]*)?)/i);
@@ -86,6 +86,29 @@ function parseSiplah(pages) {
   }
   d.penyedia = val(find(/Nama\s+(?:Penyedia|Perusahaan|Toko|Mitra)\s*[:.]\s*(.+)$/i)).replace(/\s+(?:Nama|Alamat|NPWP|Kontak|Jabatan)\b.*$/i, '').trim();
   if (!d.penyedia) { const i = lines.findIndex(l => /^Penyedia$/i.test(l.s)); if (i > -1 && lines[i + 1] && !/:/.test(lines[i + 1].s)) d.penyedia = lines[i + 1].s.replace(/\s{2,}.*/, ''); }
+  // wakil penyedia (pemilik toko / direktur = PIHAK PERTAMA)
+  const jab = /^(Pemilik|Direktur|Owner|Manager|Manajer|Pimpinan|Kuasa|Penanggung|Admin|Staf|Marketing|Sales|Jabatan|NIP|NPWP)/i;
+  if (d.jenis === 'bast') {
+    const i = lines.findIndex(l => /^1\.?\s*Nama\s*:/i.test(l.s));
+    if (i > -1) { d.wakil = lines[i].s.replace(/^1\.?\s*Nama\s*:\s*/i, '').trim(); const j = lines[i + 1] && lines[i + 1].s.match(/^Jabatan\s*:\s*(.+)$/i); if (j) d.jabatan = j[1].trim(); }
+  }
+  if (!d.wakil) {
+    let si = -1; lines.forEach((l, i) => { if (/^Penyedia$/i.test(l.t[0].s)) si = i; });
+    if (si > -1) {
+      const L = lines[si], bx = L.t[1] ? (L.t[0].x + L.t[1].x) / 2 : L.t[0].x + 200;
+      const cand = [];
+      for (let k = si + 1; k < lines.length && lines[k].p === L.p && lines[k].y < L.y + 160; k++) {
+        if (/https?:\/\//.test(lines[k].s)) break;
+        const left = lines[k].t.filter(t => t.x < bx).map(t => t.s).join(' ').trim();
+        if (left) cand.push(left);
+      }
+      const ti = cand.findIndex(c => jab.test(c));
+      const names = cand.filter(c => !jab.test(c) && !/^(Pelaksana|Pembeli)$/i.test(c));
+      d.wakil = ti > 0 && !jab.test(cand[ti - 1]) ? cand[ti - 1] : (names[names.length - 1] || '');
+      if (ti > -1) d.jabatan = cand[ti];
+      if (!d.penyedia && names.length > 1) d.penyedia = names[0];
+    }
+  }
   d.npwp = val(find(/NPWP\s+Penyedia\s*[:.]?\s*([\d.\-]{10,})/i)).replace(/\D/g, '');
 
   // ringkasan nilai (ambil yang terakhir = bagian bawah tabel)
@@ -148,7 +171,7 @@ function parseTabel(lines, jenis) {
 /* ---------- simpan ringkas & pencocokan ---------- */
 /** Bentuk ringkas untuk disimpan (hemat ruang sel Sheets). */
 function dokRingkas(d) {
-  const o = { no: d.no, tgl: d.tgl, toko: d.toko, penyedia: d.penyedia, total: d.total, file: d.file || '' };
+  const o = { no: d.no, tgl: d.tgl, toko: d.toko, penyedia: d.penyedia, wakil: d.wakil || '', jabatan: d.jabatan || '', total: d.total, file: d.file || '' };
   if (d.jenis === 'sp') Object.assign(o, { npwp: d.npwp, ppn: d.ppn, pph: d.pph, pph_jenis: d.pph_jenis, ongkir: d.ongkir, it: d.items.map(i => [i.nama, i.qty, i.sat, i.harga, i.total]) });
   else Object.assign(o, { ref: d.ref, tgl_ref: d.tgl_ref, it: d.items.map(i => [i.nama, i.qty, i.terima, i.rusak]) });
   if (d.file_id) o.file_id = d.file_id;
@@ -229,7 +252,10 @@ function terapkanDok(t) {
   });
   const Pf = jget(t, 'pfk_json', []);
   Pf.forEach(p => { const x = D[p.bukti]; if (!x) return; const no = (x.sp && x.sp.no) || (x.bast && x.bast.ref); if (no && !p.po) p.po = no; });
+  lengkapiUraianPfk(Pf);
   t.pfk_json = Pf;
+  // penerima kwitansi = wakil penyedia (pihak pertama) pada BAST / SP, bila masih kosong
+  if (t.kw_json) { const K = jget(t, 'kw_json', []); K.forEach(k => { const w = wakilDok(D[k.bukti]); if (w && !k.penerima) k.penerima = w; }); t.kw_json = K; }
   return t;
 }
 /** Pecah baris modal (per No. BKU) menjadi per barang SP, bila jumlahnya sama dengan total barang SP. */
@@ -255,6 +281,12 @@ function pecahModal(M, D) {
 }
 /** Nama barang modal masih bawaan BKU (belum diubah pengguna)? */
 function namaModalOtomatis(m) { const n = String(m.nama || '').trim(); return !n || n === namaBarang(m.uraian_bku); }
+function wakilDok(x) { return x ? ((x.bast && x.bast.wakil) || (x.sp && x.sp.wakil) || '') : ''; }
+/** Uraian setoran pajak SIPLah: tambahkan nomor pesanan di belakang "… nomor pesanan" (seperti yang tercetak). */
+function lengkapiUraianPfk(P) {
+  (P || []).forEach(p => { const u = String(p.uraian || '').trim(); if (isSiplah(p) && /nomor pesanan$/i.test(u) && poOf(p)) p.uraian = u + ' ' + poOf(p); });
+  return P;
+}
 /** Ringkasan pendek dokumen untuk tampilan. */
 function dokLabel(x) {
   if (!x) return '';
@@ -303,8 +335,8 @@ function lihatDok(t, bukti) {
   const sp = x.sp, ba = x.bast, it = spItems(sp), bi = bastItems(ba);
   openModal('<div class="p-lg flex flex-col gap-md"><div class="flex items-start justify-between gap-sm"><h3 class="text-title-md font-semibold">Dokumen SIPLah · ' + esc(bukti) + '</h3><button type="button" class="icon-btn" data-x>' + ic('x') + '</button></div>' +
     '<div class="grid sm:grid-cols-2 gap-sm text-body-sm">' +
-      '<div class="rounded-md border border-border p-sm"><div class="text-label-lg mb-1">Surat Pesanan</div>' + (sp ? 'No. <b>' + esc(sp.no) + '</b><br>Tanggal ' + tg(sp.tgl) + '<br>Penyedia: ' + esc(sp.penyedia || '-') + (sp.toko ? ' · ' + esc(sp.toko) : '') + '<br>Total ' + rp(sp.total) + (sp.ppn ? ' · PPN ' + rp(sp.ppn) : '') + (sp.pph ? ' · ' + esc(sp.pph_jenis) + ' ' + rp(sp.pph) : '') : '<span class="text-on-surface-muted">Belum diunggah</span>') + '</div>' +
-      '<div class="rounded-md border border-border p-sm"><div class="text-label-lg mb-1">BAST</div>' + (ba ? 'No. <b>' + esc(ba.no) + '</b><br>Tanggal diterima ' + tg(ba.tgl) + '<br>No. pesanan ' + esc(ba.ref || '-') + '<br>Penyedia: ' + esc(ba.penyedia || '-') : '<span class="text-on-surface-muted">Belum diunggah</span>') + '</div></div>' +
+      '<div class="rounded-md border border-border p-sm"><div class="text-label-lg mb-1">Surat Pesanan</div>' + (sp ? 'No. <b>' + esc(sp.no) + '</b><br>Tanggal ' + tg(sp.tgl) + '<br>Penyedia: ' + esc(sp.penyedia || '-') + (sp.wakil ? ' — ' + esc(sp.wakil) : '') + (sp.toko ? ' · ' + esc(sp.toko) : '') + '<br>Total ' + rp(sp.total) + (sp.ppn ? ' · PPN ' + rp(sp.ppn) : '') + (sp.pph ? ' · ' + esc(sp.pph_jenis) + ' ' + rp(sp.pph) : '') : '<span class="text-on-surface-muted">Belum diunggah</span>') + '</div>' +
+      '<div class="rounded-md border border-border p-sm"><div class="text-label-lg mb-1">BAST</div>' + (ba ? 'No. <b>' + esc(ba.no) + '</b><br>Tanggal diterima ' + tg(ba.tgl) + '<br>No. pesanan ' + esc(ba.ref || '-') + '<br>Penyedia: ' + esc(ba.penyedia || '-') + (ba.wakil ? ' — ' + esc(ba.wakil) + (ba.jabatan ? ' (' + esc(ba.jabatan) + ')' : '') : '') : '<span class="text-on-surface-muted">Belum diunggah</span>') + '</div></div>' +
     '<div class="max-h-[50vh] overflow-auto border border-border rounded-md"><table class="w-full text-body-sm"><thead><tr><th class="th">No</th><th class="th">Barang</th><th class="th text-right">Qty</th><th class="th text-right">Harga</th><th class="th text-right">Jumlah</th>' + (bi.length ? '<th class="th text-right">Diterima</th>' : '') + '</tr></thead><tbody>' +
       (it.length ? it : bi.map(i => ({ nama: i.nama, qty: i.qty }))).map((i, n) => { const b2 = bi.find(z => z.nama.toLowerCase() === String(i.nama).toLowerCase()) || bi[n]; return '<tr class="border-t border-border"><td class="td">' + (n + 1) + '</td><td class="td">' + esc(i.nama) + '</td><td class="td text-right whitespace-nowrap">' + (i.qty || '') + ' ' + esc(i.sat || '') + '</td><td class="td text-right tabular-nums">' + (i.harga ? fmt(i.harga) : '') + '</td><td class="td text-right tabular-nums">' + (i.total ? fmt(i.total) : '') + '</td>' + (bi.length ? '<td class="td text-right">' + (b2 ? b2.terima + (b2.rusak ? ' (rusak ' + b2.rusak + ')' : '') : '-') + '</td>' : '') + '</tr>'; }).join('') +
     '</tbody></table></div></div>', { wide: true });
