@@ -214,6 +214,16 @@ function terapkanDok(t) {
   const M = t.modal_json;
   M.forEach(m => {
     const x = D[m.bukti]; if (!x) return;
+    // nama/jenis barang dari dokumen (bila hanya 1 barang dan nama masih bawaan BKU)
+    if (!m.dok) {
+      const it = x.sp ? spItems(x.sp) : bastItems(x.bast);
+      if (it.length === 1) {
+        if (namaModalOtomatis(m)) m.nama = it[0].nama;
+        const q = num(it[0].qty || it[0].terima); if (q > 1 && num(m.jumlah || 1) <= 1) m.jumlah = q;
+        if (it[0].sat && !m.satuan) m.satuan = it[0].sat;
+        m.dok_warn = '';
+      } else if (it.length > 1 && !x.sp) m.dok_warn = 'BAST berisi ' + it.length + ' barang. Unggah juga Surat Pesanan agar barang terpecah per judul/jenis lengkap dengan harganya.';
+    }
     if (x.sp) { if (!m.po) m.po = x.sp.no; if (!m.tgl_spb) m.tgl_spb = x.sp.tgl; }
     if (x.bast) { if (!m.bast) m.bast = x.bast.no; if (!m.tgl_batb) m.tgl_batb = x.bast.tgl; if (!m.po && x.bast.ref) m.po = x.bast.ref; if (!m.tgl_spb && x.bast.tgl_ref) m.tgl_spb = x.bast.tgl_ref; }
   });
@@ -233,13 +243,18 @@ function pecahModal(M, D) {
     done.add(m.bukti);
     const rows = M.filter(y => y.bukti === m.bukti && !y.dok);
     if (M.some(y => y.dok && y.bukti === m.bukti)) return;            // pecahan sudah ada → baris induk tidak dipakai
-    const tot = rows.reduce((a, y) => a + num(y.harga), 0), sum = it.reduce((a, i) => a + num(i.total), 0);
-    if (it.length < 2 || rows.length !== 1 || Math.abs(tot - sum) > 1) { rows.forEach(y => out.push(y)); return; }
-    it.forEach((i, n) => out.push(Object.assign({}, m, { key: m.bukti + '|' + m.rek + '|d' + (n + 1), dok: true, nama: i.nama, jumlah: i.qty || 1, harga: num(i.total) || num(i.harga) * (i.qty || 1), satuan: i.sat || '' })));
+    const tot = rows.reduce((a, y) => a + num(y.harga), 0), sum = it.reduce((a, i) => a + num(i.total), 0), sel = tot - sum;
+    // selisih kecil (pembulatan) atau sama dengan ongkos kirim → ditambahkan ke barang terakhir
+    const okSel = Math.abs(sel) <= 100 || (num(x.sp.ongkir) && Math.abs(sel - num(x.sp.ongkir)) <= 100);
+    if (it.length < 2 || !okSel) { rows.forEach(y => { if (it.length >= 2) y.dok_warn = 'Total Surat Pesanan ' + fmt(sum) + ' ≠ belanja BKU ' + fmt(tot) + ' — rincian per barang belum dipecah.'; out.push(y); }); return; }
+    it.forEach((i, n) => out.push(Object.assign({}, m, { key: m.bukti + '|' + m.rek + '|d' + (n + 1), dok: true, dok_warn: '', nama: i.nama, jumlah: i.qty || 1,
+      harga: (num(i.total) || num(i.harga) * (i.qty || 1)) + (n === it.length - 1 ? sel : 0), satuan: i.sat || '', merk: '', type: '', ukuran: '', bahan: '', penulis: '' })));
   });
   const seen = new Set();
   return out.filter(m => { if (seen.has(m.key)) return false; seen.add(m.key); return true; });
 }
+/** Nama barang modal masih bawaan BKU (belum diubah pengguna)? */
+function namaModalOtomatis(m) { const n = String(m.nama || '').trim(); return !n || n === namaBarang(m.uraian_bku); }
 /** Ringkasan pendek dokumen untuk tampilan. */
 function dokLabel(x) {
   if (!x) return '';

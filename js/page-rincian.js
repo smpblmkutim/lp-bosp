@@ -53,6 +53,8 @@ function makeRincianPage(mode) {
     curId = t ? t.id : '';
     T = t ? Object.assign({}, t, { modal_json: JSON.parse(JSON.stringify(jget(t, 'modal_json', []))), pfk_json: JSON.parse(JSON.stringify(jget(t, 'pfk_json', []))), bku_json: jget(t, 'bku_json', null), kw_json: jget(t, 'kw_json', []), dok_json: JSON.parse(JSON.stringify(jget(t, 'dok_json', {}))) }) : null;
     dirty = false; bkuChanged = false; dokChanged = false;
+    // dokumen SIPLah yang sudah ada → terapkan aturan terbaru (nama barang, pecahan per judul)
+    if (T && isModal && Object.keys(T.dok_json || {}).length) { const before = JSON.stringify(T.modal_json); terapkanDok(T); if (JSON.stringify(T.modal_json) !== before) { dokChanged = true; dirty = true; } }
   }
   const field = (label, k, v, opt = {}) => '<label class="field field-sm ' + (opt.cls || '') + '"><span>' + label + '</span><input type="' + (opt.type || 'text') + '" data-k="' + k + '" value="' + esc(v || '') + '" placeholder="' + esc(opt.ph || '') + '" class="input h-9 text-body-sm' + (opt.mono ? ' font-mono' : '') + '"' + (opt.max ? ' maxlength="' + opt.max + '"' : '') + '>' + (opt.hint ? '<span class="text-[11px] font-normal" data-hint="' + k + '">' + opt.hint + '</span>' : '') + '</label>';
 
@@ -61,7 +63,7 @@ function makeRincianPage(mode) {
     const first = m.bukti && T.modal_json.findIndex(y => y.bukti === m.bukti) === i;
     return '<article class="border border-border rounded-md p-sm sm:p-md flex flex-col gap-sm bg-surface" data-i="' + i + '">' +
       '<div class="flex items-start justify-between gap-sm"><div class="min-w-0"><div class="font-semibold text-body-md">' + (i + 1) + '. ' + esc(m.nama || 'Barang') + ' <span class="pill-final ml-1">' + esc(m.kib || 'B') + '</span></div>' +
-      '<div class="text-label-sm text-on-surface-muted truncate">' + [m.bukti, m.rek, m.tgl_bku].filter(Boolean).map(esc).join(' · ') + (m.uraian_bku ? ' — ' + esc(m.uraian_bku) : '') + '</div>' + (first ? dokChips(T, m.bukti) : m.dok ? '<div class="text-[11px] text-on-surface-muted mt-1">Dari Surat Pesanan ' + esc(m.bukti) + '</div>' : '') + '</div>' +
+      '<div class="text-label-sm text-on-surface-muted truncate">' + [m.bukti, m.rek, m.tgl_bku].filter(Boolean).map(esc).join(' · ') + (m.uraian_bku ? ' — ' + esc(m.uraian_bku) : '') + '</div>' + (first ? dokChips(T, m.bukti) : m.dok ? '<div class="text-[11px] text-on-surface-muted mt-1">Dari Surat Pesanan ' + esc(m.bukti) + '</div>' : '') + (m.dok_warn ? '<div class="alert-warning !py-1 mt-1 text-[12px]">' + ic('alert') + '<span>' + esc(m.dok_warn) + '</span></div>' : '') + '</div>' +
       '<div class="flex items-center gap-sm shrink-0"><span class="font-bold tabular-nums" data-tot>' + rp(m.harga) + '</span><button type="button" class="icon-btn hover:!text-coral-red" data-del="' + i + '" title="Hapus">' + ic('trash') + '</button></div></div>' +
       '<div class="grid grid-cols-2 md:grid-cols-4 gap-sm">' +
         field('Nama/jenis barang', 'nama', m.nama, { cls: 'col-span-2' }) + field('Merk', 'merk', m.merk) + field('Type barang', 'type', m.type) +

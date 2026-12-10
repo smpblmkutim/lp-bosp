@@ -172,3 +172,15 @@ Uraian yang diubah manual bisa dikembalikan dengan tombol **↺ Kembalikan uraia
 - **Rekap Modal:** SP/BAST juga bisa diunggah di sini. Nomor & tanggal pesanan serta nomor & tanggal BAST terisi otomatis bila masih kosong. Bila total SP sama dengan belanja modal di BKU, baris modal dipecah per barang sesuai SP (nama, jumlah, harga).
 - **Rekap PFK:** nomor pesanan setoran pajak SIPLah dengan No. BKU yang sama terisi otomatis.
 - Klik label **SP …** / **BAST …** untuk melihat rincian yang terbaca, atau tanda **×** untuk menghapus dokumen itu.
+
+## Perubahan v1.4.1
+
+- **Rekap Modal:** nama/jenis barang terisi otomatis dari SP/BAST yang diunggah, selama nama barangnya belum Anda ubah sendiri. Jumlah barang juga ikut terisi.
+- **Belanja buku dan belanja lain yang barangnya banyak:** setiap judul/jenis di Surat Pesanan menjadi satu baris di Rekap Modal, lengkap dengan jumlah eksemplar dan harganya.
+  - Selisih karena pembulatan atau ongkos kirim dimasukkan ke barang terakhir.
+  - Kalau total SP berbeda dengan belanja BKU, barisnya tidak dipecah dan muncul peringatan.
+  - Kalau baru BAST yang diunggah, muncul pengingat untuk mengunggah SP juga, karena harga per judul hanya ada di SP.
+- Dokumen yang sudah diunggah sebelumnya langsung diproses saat Rekap Modal dibuka. Klik **Simpan** untuk menyimpannya.
+- **Kwitansi:** tabel kini muat satu layar tanpa digeser ke samping.
+  - No. BKU dan kode rekening jadi satu kolom. Jumlah, terbilang, dan penerima juga jadi satu kolom.
+  - Panel alat (BKU, Dokumen SIPLah, Isi penerima, Atur tanggal) pindah ke atas tabel dan bisa disembunyikan dengan tombol **Sembunyikan**.
