@@ -55,7 +55,7 @@ function makeRincianPage(mode) {
     dirty = false; bkuChanged = false; dokChanged = false;
     // dokumen SIPLah yang sudah ada → terapkan aturan terbaru (nama barang, pecahan per judul)
     if (T && !isModal) { const before = JSON.stringify(T.pfk_json); lengkapiUraianPfk(T.pfk_json); if (JSON.stringify(T.pfk_json) !== before) dirty = true; }
-    if (T && isModal && Object.keys(T.dok_json || {}).length) { const before = JSON.stringify(T.modal_json); terapkanDok(T); if (JSON.stringify(T.modal_json) !== before) { dokChanged = true; dirty = true; } }
+    if (T && Object.keys(T.dok_json || {}).length) { const before = JSON.stringify(T[LIST]); terapkanDok(T); if (JSON.stringify(T[LIST]) !== before) { dokChanged = true; dirty = true; } }
   }
   const field = (label, k, v, opt = {}) => '<label class="field field-sm ' + (opt.cls || '') + '"><span>' + label + '</span><input type="' + (opt.type || 'text') + '" data-k="' + k + '" value="' + esc(v || '') + '" placeholder="' + esc(opt.ph || '') + '" class="input h-9 text-body-sm' + (opt.mono ? ' font-mono' : '') + '"' + (opt.max ? ' maxlength="' + opt.max + '"' : '') + '>' + (opt.hint ? '<span class="text-[11px] font-normal" data-hint="' + k + '">' + opt.hint + '</span>' : '') + '</label>';
 
@@ -93,7 +93,7 @@ function makeRincianPage(mode) {
     const v = p.bukti && dokOf(T, p.bukti).inv, vNil = v ? (p.jenis === 'PPN' ? v.ppn : /PPh\s*22/i.test(p.jenis) ? v.pph : null) : null;
     return '<article class="border border-border rounded-md p-sm sm:p-md flex flex-col gap-sm bg-surface" data-i="' + i + '">' +
       '<div class="flex items-start justify-between gap-sm"><div class="min-w-0"><div class="font-semibold text-body-md">' + (i + 1) + '. ' + esc(p.jenis) + ' — ' + esc(p.bukti || 'tanpa No. BKU') + ' <span class="' + (sip ? 'pill-final' : 'pill-draf') + ' ml-1" title="Ditentukan otomatis dari BKU">' + (sip ? 'SIPLah' : 'Non-SIPLah') + '</span></div><div class="text-label-sm text-on-surface-muted truncate">' + esc(p.tgl_bku || '') + (p.uraian_bku ? ' — ' + esc(p.uraian_bku) : '') + '</div>' + (p.bukti && (sip || first) ? (first ? dokChips(T, p.bukti) : '') : '') +
-        (vNil != null ? '<div class="text-[12px] mt-1 font-semibold ' + (num(vNil) === num(p.nilai) ? 'text-status-final-text' : 'text-coral-red') + '">' + (num(vNil) === num(p.nilai) ? '✓ Sesuai invoice ' : '✗ Invoice mencatat ') + esc(p.jenis) + ' ' + rp(vNil) + ' · No. invoice ' + esc(v.no) + '</div>' : '') + '</div>' +
+        '</div>' +
       '<div class="flex items-center gap-sm shrink-0"><span class="font-bold tabular-nums" data-tot>' + rp(p.nilai) + '</span><button type="button" class="icon-btn hover:!text-coral-red" data-del="' + i + '" title="Hapus">' + ic('trash') + '</button></div></div>' +
       '<div class="grid grid-cols-2 md:grid-cols-4 gap-sm">' +
         field('No. BKU', 'bukti', p.bukti, { ph: sip ? 'BNU13' : 'BPU173' }) +
@@ -132,10 +132,14 @@ function makeRincianPage(mode) {
       '<section class="xl:col-span-8 card p-md flex flex-col gap-md"><div class="flex flex-wrap items-center justify-between gap-sm pb-sm border-b border-border"><h2 class="font-headline text-title-md">' + (isModal ? 'Daftar Barang Modal' : 'Daftar Setoran Pajak (PFK)') + '</h2><button type="button" class="btn-outline btn-sm" data-add>' + ic('plus') + (isModal ? 'Tambah barang' : 'Tambah setoran') + '</button></div>' +
         (items.length ? items.map(isModal ? modalCard : pfkCard).join('')
           : '<p class="text-body-sm text-on-surface-muted">' + (isModal ? (num(T.modal) ? 'Belum ada rincian barang. Unggah BKU di menu Impor SPTJM & BKU, atau tambah manual.' : 'Tidak ada belanja modal bulan ini — Rekap Modal tercetak "NIHIL".') : 'Belum ada setoran pajak. Unggah BKU di menu Impor SPTJM & BKU, atau tambah manual — bila memang tidak ada, Rekap PFK tercetak "NIHIL".') + '</p>') + '</section></div></div>' +
-      '<div class="sticky-bar"><span class="mr-auto text-label-sm text-on-surface-muted hidden sm:inline" data-dirty>' + (dirty ? 'Ada perubahan yang belum disimpan' : 'Tersimpan') + '</span><a href="#/cetak/' + T.id + '" class="btn-outline">' + ic('printer') + 'Cetak</a><button type="button" class="btn-primary px-lg" data-save>Simpan</button></div>';
+      '<div class="sticky-bar"><span class="mr-auto text-label-sm text-on-surface-muted" data-dirty>' + stateText() + '</span><a href="#/cetak/' + T.id + '" class="btn-outline">' + ic('printer') + 'Cetak</a><button type="button" class="btn-primary px-lg" data-save>Simpan</button></div>';
     bind();
+    if (dirty && !AS.pending()) AS.schedule();
   }
-  function markDirty() { dirty = true; const d = $('[data-dirty]', el); if (d) d.textContent = 'Ada perubahan yang belum disimpan'; }
+  let ver = 0, lastState = '';
+  const stateText = () => lastState === 'saving' ? 'Menyimpan otomatis…' : lastState === 'error' ? 'Gagal menyimpan otomatis — klik Simpan' : lastState === 'saved' ? 'Tersimpan otomatis ' + new Date().toTimeString().slice(0, 5) : (dirty ? 'Menunggu simpan otomatis…' : 'Tersimpan');
+  const AS = registerAutoSaver(autoSaver(silent => save(silent), st => { lastState = st; const d = el && $('[data-dirty]', el); if (d) { d.textContent = stateText(); d.classList.toggle('text-coral-red', st === 'error'); } }));
+  function markDirty() { dirty = true; ver++; lastState = ''; const d = $('[data-dirty]', el); if (d) d.textContent = 'Menunggu simpan otomatis…'; AS.schedule(); }
   function refreshSum() {
     const s = $('[data-sum]', el); if (!s) return;
     if (isModal) { const mt = modalTotal(T.modal_json), ok = mt === num(T.modal); s.textContent = fmt(mt) + ' / ' + fmt(T.modal) + ' ' + (ok ? '✓' : '✗'); s.parentElement.className = 'px-md py-sm rounded-md border ' + (ok ? 'border-accent-teal/40 bg-status-final-bg text-status-final-text' : 'border-coral-red bg-error-container text-on-error-container'); }
@@ -144,7 +148,7 @@ function makeRincianPage(mode) {
 
   function bind() {
     $('[data-bulan]', el).onchange = async e => {
-      if (dirty && !(await confirmBox({ title: 'Perubahan belum disimpan', message: 'Pindah bulan tanpa menyimpan?', okText: 'Pindah', danger: true }))) { e.target.value = T.id; return; }
+      if (AS.pending()) await AS.flush();
       curId = e.target.value; T = null; history.replaceState(null, '', '#/' + mode + '/' + curId); render();
     };
     const arr = T[LIST];
@@ -154,6 +158,7 @@ function makeRincianPage(mode) {
         const k = inp.dataset.k; it[k] = k === 'jumlah' ? Math.max(1, num(inp.value)) : inp.value;
         if (k === 'jenis') { it.pusat = it.jenis !== 'Pajak Daerah'; if (it.uraian) it.uraian = it.uraian.replace(/^Setor\s+(PPN|PPh\s*\d*(\(2\))?|Pajak Daerah)/i, 'Setor ' + it.jenis); }
         if (k === 'po' || k === 'inv') syncPesanan(T, isModal ? 'modal' : 'pfk');
+        if (k === 'ntpn') it.ntpn_auto = false;
         it.manual = it.manual || !it.key; markDirty();
         if (k === 'jumlah') $('[data-sat]', card).textContent = rp(hargaSatuan(it));
         const u = $('[data-ur]', card); if (u && (k === 'uraian' || k === 'ntpn')) u.textContent = 'Tercetak: ' + uraianPfk(it);
@@ -169,7 +174,7 @@ function makeRincianPage(mode) {
       markDirty(); render();
       const last = $$('[data-i]', el).pop(); if (last) last.scrollIntoView({ behavior: 'smooth', block: 'center' });
     };
-    $('[data-save]', el).onclick = e => busy(e.currentTarget, 'Menyimpan…', save);
+    $('[data-save]', el).onclick = e => busy(e.currentTarget, 'Menyimpan…', async () => { await AS.flush(); await save(false); });
     const dokDone = () => { dokChanged = true; markDirty(); render(); };
     bindDokChips(el, T, dokDone);
     const da = $('[data-dokall]', el); if (da) da.onchange = async () => { if (!da.files.length) return; const n = await unggahDokSiplah(T, da.files); if (n) dokDone(); };
@@ -189,30 +194,36 @@ function makeRincianPage(mode) {
     } catch (err) { st.innerHTML = '<div class="alert-error">' + ic('xCircle') + '<span>Gagal membaca BKU: ' + esc(err.message) + '</span></div>'; }
   }
 
-  async function save() {
-    const orig = trxById(T.id);
+  async function save(silent) {
+    if (!T) return true;
+    const v = ver, b0 = bkuChanged, d0 = dokChanged, orig = trxById(T.id);
     // gabungkan dengan data terbaru agar daftar di halaman lain tidak tertimpa
     const merged = { modal_json: jget(orig, 'modal_json', []), pfk_json: jget(orig, 'pfk_json', []) };
     merged[LIST] = T[LIST];
     merged.kw_json = jget(orig, 'kw_json', []);
-    if (bkuChanged) { merged.modal_json = T.modal_json; merged.pfk_json = T.pfk_json; merged.kw_json = jget(T, 'kw_json', []); }
-    if (dokChanged) { merged.dok_json = T.dok_json; if (!bkuChanged) merged[isModal ? 'pfk_json' : 'modal_json'] = jget(orig, isModal ? 'pfk_json' : 'modal_json', []); merged[LIST] = T[LIST]; terapkanDok(merged); }
+    if (b0) { merged.modal_json = T.modal_json; merged.pfk_json = T.pfk_json; merged.kw_json = jget(T, 'kw_json', []); }
+    if (d0) { merged.dok_json = T.dok_json; if (!b0) merged[isModal ? 'pfk_json' : 'modal_json'] = jget(orig, isModal ? 'pfk_json' : 'modal_json', []); merged[LIST] = T[LIST]; terapkanDok(merged); }
     syncPesanan(merged, isModal ? 'modal' : 'pfk');
     const row = Object.assign({}, orig, { modal_json: JSON.stringify(merged.modal_json), pfk_json: JSON.stringify(merged.pfk_json), kw_json: JSON.stringify(merged.kw_json), bku_json: T.bku_json ? JSON.stringify(T.bku_json) : (orig.bku_json || '') });
-    if (dokChanged) row.dok_json = JSON.stringify(T.dok_json);
+    if (d0) row.dok_json = JSON.stringify(T.dok_json);
     row.pecahan = pecahanOf(orig);
     const res = await api('saveTrx', { row });
-    if (!res.success) { toast(res.message || 'Gagal menyimpan.', 'error'); return; }
-    upsertLocal('trx', res.data.row); T = null;
+    if (!res.success) { if (!silent) toast(res.message || 'Gagal menyimpan.', 'error'); return false; }
+    upsertLocal('trx', res.data.row);
+    if (ver === v) { dirty = false; bkuChanged = false; dokChanged = false; }
+    if (silent) return true;
+    T = null; lastState = 'saved';
     const t = trxById(curId), ok = modalTotal(jget(t, 'modal_json', [])) === num(t.modal);
     toast(isModal ? (ok ? 'Rekap Belanja Modal tersimpan.' : 'Tersimpan, tetapi total Rekap Modal belum sama dengan SPTJM.') : 'Rekap PFK / NTPN tersimpan.', isModal && !ok ? 'warning' : 'success', 4000);
     render();
+    return true;
   }
 
   return {
     title: isModal ? 'Rekap Belanja Modal' : 'Rekap PFK / NTPN', filters: true,
     show(node, p) {
       el = node;
+      if (T && !AS.pending()) T = null;   // muat ulang dari data terbaru (mungkin diubah di menu lain)
       if (p[0] && trxById(p[0])) { const t = trxById(p[0]); if (t.dana !== AppState.dana) setDana(t.dana); if (+t.tahun !== AppState.tahun) setTahun(+t.tahun); if (curId !== t.id) { curId = t.id; T = null; } }
       else if (T && (T.dana !== AppState.dana || +T.tahun !== AppState.tahun)) { curId = ''; T = null; }
       render();

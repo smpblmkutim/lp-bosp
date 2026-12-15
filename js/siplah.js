@@ -300,8 +300,9 @@ function terapkanDok(t) {
     if (x.bast) { if (!m.bast) m.bast = x.bast.no; if (!m.tgl_batb) m.tgl_batb = x.bast.tgl; if (!m.po && x.bast.ref) m.po = x.bast.ref; if (!m.tgl_spb && x.bast.tgl_ref) m.tgl_spb = x.bast.tgl_ref; }
   });
   const Pf = jget(t, 'pfk_json', []);
-  Pf.forEach(p => { const x = D[p.bukti]; if (!x) return; const no = (x.sp && x.sp.no) || (x.bast && x.bast.ref) || (x.inv && x.inv.ref); if (no && !p.po) p.po = no;
-    if (x.inv) { if (!p.inv) p.inv = invDepan(x.inv.no); p.inv_no = x.inv.no; } });
+  Pf.forEach(p => { const x = D[p.bukti]; if (!x) { if (p.ntpn_auto) { p.ntpn = ''; p.ntpn_auto = false; p.inv_no = ''; } return; } const no = (x.sp && x.sp.no) || (x.bast && x.bast.ref) || (x.inv && x.inv.ref); if (no && !p.po) p.po = no;
+    if (x.inv) { if (!p.inv) p.inv = invDepan(x.inv.no); p.inv_no = x.inv.no; if (isSiplah(p) && (!p.ntpn || p.ntpn_auto)) { p.ntpn = x.inv.no; p.ntpn_auto = true; } }
+    else if (p.ntpn_auto) { p.ntpn = ''; p.ntpn_auto = false; p.inv_no = ''; } });
   lengkapiUraianPfk(Pf);
   t.pfk_json = Pf;
   // penerima kwitansi = wakil penyedia (pihak pertama) pada BAST / SP, bila masih kosong
@@ -333,23 +334,24 @@ function pecahModal(M, D) {
 function namaModalOtomatis(m) { const n = String(m.nama || '').trim(); return !n || n === namaBarang(m.uraian_bku); }
 function invDepan(no) { return String(no || '').split('/')[0]; }
 /**
- * Validasi silang dokumen SIPLah untuk satu No. BKU: total invoice vs BKU & SP, PPN/PPh invoice vs setoran di Rekap PFK,
- * jumlah barang diterima (BAST) vs invoice. Hasil: [{ ok, txt }]
+ * Validasi dokumen SIPLah satu No. BKU: apakah BAST dan Invoice sesuai dengan Surat Pesanan yang diunggah
+ * (nomor pesanan, total, jumlah barang). Tanpa SP → tidak ada validasi. Hasil: [{ ok, txt }]
  */
 function validasiDok(t, bukti) {
-  const x = dokOf(t, bukti), out = [], v = x.inv; if (!x.sp && !x.bast && !x.inv) return out;
-  const k = jget(t, 'kw_json', []).find(z => z.bukti === bukti), P = jget(t, 'pfk_json', []).filter(p => p.bukti === bukti);
+  const x = dokOf(t, bukti), out = [], sp = x.sp; if (!sp || (!x.bast && !x.inv)) return out;
   const cek = (ok, a, b) => out.push({ ok, txt: a + (ok ? '' : ' — ' + b) });
-  const total = (v && v.total) || (x.sp && x.sp.total);
-  if (k && total) cek(num(k.jumlah) === num(total), 'Total ' + (v ? 'invoice' : 'SP') + ' ' + fmt(total) + ' = belanja BKU', 'BKU ' + fmt(k.jumlah));
-  if (v && x.sp && x.sp.total) cek(num(v.total) === num(x.sp.total), 'Total invoice = total Surat Pesanan', 'SP ' + fmt(x.sp.total));
-  const pj = v || x.sp;
-  if (pj && P.length) {
-    const ppn = P.filter(p => p.jenis === 'PPN').reduce((a, p) => a + num(p.nilai), 0), pph = P.filter(p => /PPh\s*22/i.test(p.jenis)).reduce((a, p) => a + num(p.nilai), 0);
-    if (num(pj.ppn) || ppn) cek(num(pj.ppn) === ppn, 'PPN ' + fmt(pj.ppn) + ' = setoran PPN di PFK', 'disetor ' + fmt(ppn));
-    if (num(pj.pph) || pph) cek(num(pj.pph) === pph, (pj.pph_jenis || 'PPh 22') + ' ' + fmt(pj.pph) + ' = setoran di PFK', 'disetor ' + fmt(pph));
+  const S = spItems(sp), qS = S.reduce((a, i) => a + num(i.qty), 0);
+  if (x.inv) {
+    const v = x.inv, I = invItems(v), qI = I.reduce((a, i) => a + num(i.qty), 0);
+    cek(nomorMirip(sp.no, v.ref || v.no) || nomorMirip(sp.no, v.no), 'Invoice untuk pesanan ' + sp.no, 'invoice ' + (v.ref || v.no));
+    if (num(v.total) && num(sp.total)) cek(num(v.total) === num(sp.total), 'Total invoice ' + fmt(v.total) + ' = total SP', 'SP ' + fmt(sp.total));
+    if (I.length && S.length) cek(I.length === S.length && qI === qS, 'Barang invoice (' + I.length + ' jenis, ' + qI + ' unit) = SP', 'SP ' + S.length + ' jenis, ' + qS + ' unit');
   }
-  if (x.bast && v) { const a = bastItems(x.bast).reduce((s, i) => s + num(i.terima), 0), b = invItems(v).reduce((s, i) => s + num(i.terima || i.qty), 0); if (a && b) cek(a === b, 'Barang diterima BAST (' + a + ') = invoice', 'invoice ' + b); }
+  if (x.bast) {
+    const B = bastItems(x.bast), qB = B.reduce((a, i) => a + num(i.terima), 0);
+    if (x.bast.ref) cek(nomorMirip(sp.no, x.bast.ref) || (x.inv && nomorMirip(x.inv.no, x.bast.ref)), 'BAST untuk pesanan ' + sp.no, 'BAST menyebut ' + x.bast.ref);
+    if (B.length && S.length) cek(B.length === S.length && qB === qS, 'Barang diterima BAST (' + B.length + ' jenis, ' + qB + ' unit) = SP', 'SP ' + S.length + ' jenis, ' + qS + ' unit');
+  }
   return out;
 }
 function wakilDok(x) { return x ? ((x.bast && x.bast.wakil) || (x.sp && x.sp.wakil) || '') : ''; }

@@ -373,3 +373,29 @@ function initApp() {
   } else showLogin();
 }
 document.addEventListener('DOMContentLoaded', initApp);
+
+/* ---------- simpan otomatis ---------- */
+/**
+ * Penyimpan otomatis: schedule() setelah ada perubahan (debounce), flush() saat berpindah halaman.
+ * doSave(silent) → Promise<boolean>. onState('saving'|'saved'|'error').
+ */
+function autoSaver(doSave, onState) {
+  let tm = null, running = null, again = false;
+  const run = async () => {
+    tm = null;
+    if (running) { again = true; return running; }
+    onState('saving');
+    running = (async () => { let ok = false; try { ok = await doSave(true); } catch (e) { ok = false; } return ok; })();
+    const ok = await running; running = null;
+    onState(ok ? 'saved' : 'error');
+    if (again) { again = false; schedule(600); }
+    return ok;
+  };
+  const schedule = (ms = 1800) => { clearTimeout(tm); tm = setTimeout(run, ms); };
+  const flush = () => { if (tm) { clearTimeout(tm); return run(); } return running || Promise.resolve(true); };
+  return { schedule, flush, pending: () => !!tm || !!running };
+}
+const _autoSavers = [];
+function registerAutoSaver(a) { _autoSavers.push(a); return a; }
+window.addEventListener('hashchange', () => _autoSavers.forEach(a => { if (a.pending()) a.flush().then(() => { try { rerender(); } catch (e) {} }); }));
+window.addEventListener('beforeunload', e => { if (_autoSavers.some(a => a.pending())) { _autoSavers.forEach(a => a.flush()); e.preventDefault(); e.returnValue = ''; } });

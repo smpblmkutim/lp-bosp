@@ -74,14 +74,18 @@ const KwitansiPage = (() => {
         (K.length ? '<div class="scroll-x"><table class="w-full min-w-[900px] table-fixed text-left"><colgroup><col style="width:64px"><col style="width:158px"><col style="width:150px"><col><col style="width:220px"><col style="width:48px"></colgroup><thead><tr><th class="th !px-sm text-center"><input type="checkbox" data-pickall' + (sel.size === K.length ? ' checked' : '') + ' class="w-4 h-4 rounded-sm border-border text-primary" aria-label="Pilih semua" title="Pilih semua"></th><th class="th !px-sm">Tanggal</th><th class="th !px-sm">No. BKU / Rekening</th><th class="th !px-sm">Uraian</th><th class="th !px-sm text-right">Jumlah &amp; Penerima</th><th class="th !px-1"></th></tr></thead><tbody>' +
           K.map(row).join('') + '</tbody><tfoot><tr class="bg-background border-t border-border font-bold text-body-sm"><td colspan="4" class="td px-md">Jumlah</td><td class="td !px-sm text-right tabular-nums">' + fmt(tot) + '</td><td></td></tr></tfoot></table></div>'
           : '<p class="p-md text-body-sm text-on-surface-muted">Belum ada kwitansi. Unggah BKU bulan ini di menu Impor SPTJM & BKU, atau tambah manual.</p>') + '</section></div>' +
-      '<div class="sticky-bar"><span class="mr-auto text-label-sm text-on-surface-muted hidden sm:inline" data-dirty>' + (dirty ? 'Ada perubahan yang belum disimpan' : 'Tersimpan') + '</span><button type="button" class="btn-outline" data-preview>' + ic('eye') + 'Pratinjau & Cetak</button><button type="button" class="btn-primary px-lg" data-save>Simpan</button></div>';
+      '<div class="sticky-bar"><span class="mr-auto text-label-sm text-on-surface-muted" data-dirty>' + stateText() + '</span><button type="button" class="btn-outline" data-preview>' + ic('eye') + 'Pratinjau & Cetak</button><button type="button" class="btn-primary px-lg" data-save>Simpan</button></div>';
     bind();
+    if (dirty && !AS.pending()) AS.schedule();
   }
-  function markDirty() { dirty = true; const d = $('[data-dirty]', el); if (d) d.textContent = 'Ada perubahan yang belum disimpan'; }
+  let ver = 0, lastState = '';
+  const stateText = () => lastState === 'saving' ? 'Menyimpan otomatis…' : lastState === 'error' ? 'Gagal menyimpan otomatis — klik Simpan' : lastState === 'saved' ? 'Tersimpan otomatis ' + new Date().toTimeString().slice(0, 5) : (dirty ? 'Menunggu simpan otomatis…' : 'Tersimpan');
+  const AS = registerAutoSaver(autoSaver(silent => save(silent), st => { lastState = st; const d = el && $('[data-dirty]', el); if (d) { d.textContent = stateText(); d.classList.toggle('text-coral-red', st === 'error'); } }));
+  function markDirty() { dirty = true; ver++; lastState = ''; const d = $('[data-dirty]', el); if (d) d.textContent = 'Menunggu simpan otomatis…'; AS.schedule(); }
 
   function bind() {
     $('[data-bulan]', el).onchange = async e => {
-      if (dirty && !(await confirmBox({ title: 'Perubahan belum disimpan', message: 'Pindah bulan tanpa menyimpan?', okText: 'Pindah', danger: true }))) { e.target.value = T.id; return; }
+      if (AS.pending()) await AS.flush();
       curId = e.target.value; T = null; history.replaceState(null, '', '#/kwitansi/' + curId); render();
     };
     $$('tr[data-i]', el).forEach(tr => {
@@ -114,7 +118,7 @@ const KwitansiPage = (() => {
     $('[data-tgl-l]', el).onclick = () => { const v = $('#kw-tgl-l', el).value; if (!v) return toast('Pilih tanggal lunas dulu.', 'warning'); const l = target(); l.forEach(k => { k.tgl_lunas = v; }); if (l.length) { markDirty(); render(); toast('Tanggal lunas ' + l.length + ' kwitansi diubah ke ' + fmtTgl(v) + '.', 'info'); } };
     $('[data-tgl-same]', el).onclick = () => { const l = target(); l.forEach(k => { k.tgl_lunas = ''; }); if (l.length) { markDirty(); render(); toast('Tanggal lunas ' + l.length + ' kwitansi disamakan dengan tanggal diterima.', 'info'); } };
     }
-    $('[data-save]', el).onclick = e => busy(e.currentTarget, 'Menyimpan…', save);
+    $('[data-save]', el).onclick = e => busy(e.currentTarget, 'Menyimpan…', async () => { await AS.flush(); await save(false); });
     $('[data-tools]', el).onclick = () => { tools = !tools; Store.set('kwTools', tools ? 1 : 0); render(); };
     const dokDone = () => { dokChanged = true; markDirty(); render(); };
     bindDokChips(el, T, dokDone);
@@ -199,24 +203,29 @@ const KwitansiPage = (() => {
     } catch (err) { st.innerHTML = '<div class="alert-error">' + ic('xCircle') + '<span>Gagal membaca BKU: ' + esc(err.message) + '</span></div>'; }
   }
 
-  async function save() {
-    const orig = trxById(T.id);
+  async function save(silent) {
+    if (!T) return true;
+    const v = ver, b0 = bkuChanged, d0 = dokChanged, orig = trxById(T.id);
     const row = Object.assign({}, orig, { kw_json: JSON.stringify(T.kw_json) });
-    if (bkuChanged) Object.assign(row, { modal_json: JSON.stringify(T.modal_json), pfk_json: JSON.stringify(T.pfk_json), bku_json: JSON.stringify(T.bku_json) });
-    if (dokChanged) {   // dokumen SIPLah → isi Rekap Modal & PFK terbaru
-      const m = terapkanDok({ modal_json: bkuChanged ? T.modal_json : jget(orig, 'modal_json', []), pfk_json: bkuChanged ? T.pfk_json : jget(orig, 'pfk_json', []), dok_json: T.dok_json });
+    if (b0) Object.assign(row, { modal_json: JSON.stringify(T.modal_json), pfk_json: JSON.stringify(T.pfk_json), bku_json: JSON.stringify(T.bku_json) });
+    if (d0) {   // dokumen SIPLah → isi Rekap Modal & PFK terbaru
+      const m = terapkanDok({ modal_json: b0 ? T.modal_json : jget(orig, 'modal_json', []), pfk_json: b0 ? T.pfk_json : jget(orig, 'pfk_json', []), dok_json: T.dok_json });
       Object.assign(row, { dok_json: JSON.stringify(T.dok_json), modal_json: JSON.stringify(m.modal_json), pfk_json: JSON.stringify(m.pfk_json) });
     }
     row.pecahan = pecahanOf(orig);
     const res = await api('saveTrx', { row });
-    if (!res.success) { toast(res.message || 'Gagal menyimpan.', 'error'); return; }
-    upsertLocal('trx', res.data.row); T = null; toast('Data kwitansi tersimpan.'); render();
+    if (!res.success) { if (!silent) toast(res.message || 'Gagal menyimpan.', 'error'); return false; }
+    upsertLocal('trx', res.data.row);
+    if (ver === v) { dirty = false; bkuChanged = false; dokChanged = false; }
+    if (!silent) { T = null; lastState = 'saved'; toast('Data kwitansi tersimpan.'); render(); }
+    return true;
   }
 
   return {
     title: 'Kwitansi Dinas', filters: true,
     show(node, p) {
       el = node;
+      if (T && !AS.pending()) T = null;   // muat ulang dari data terbaru (mungkin diubah di menu lain)
       if (p[0] && trxById(p[0])) { const t = trxById(p[0]); if (t.dana !== AppState.dana) setDana(t.dana); if (+t.tahun !== AppState.tahun) setTahun(+t.tahun); if (curId !== t.id) { curId = t.id; T = null; } }
       else if (T && (T.dana !== AppState.dana || +T.tahun !== AppState.tahun)) { curId = ''; T = null; }
       render();

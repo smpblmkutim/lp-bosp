@@ -201,3 +201,10 @@ Uraian yang diubah manual bisa dikembalikan dengan tombol **↺ Kembalikan uraia
   - total invoice sama dengan belanja di BKU dan dengan total Surat Pesanan,
   - PPN dan PPh 22 di invoice sama dengan setoran di Rekap PFK,
   - jumlah barang yang diterima di BAST sama dengan invoice.
+
+## Perubahan v1.5.1
+
+- **Simpan otomatis** di menu **Kwitansi**, **Rekap Modal**, dan **Rekap PFK / NTPN**. Setiap perubahan (ketikan, unggah dokumen, isi massal) tersimpan sendiri sekitar 2 detik kemudian, dan juga saat Anda pindah menu atau bulan. Status di bilah bawah: *Menunggu simpan otomatis… → Menyimpan otomatis… → Tersimpan otomatis 08:26*. Tombol **Simpan** tetap ada untuk menyimpan saat itu juga. Menu **Impor SPTJM & BKU** tetap memakai tombol Simpan Draf / Simpan Final.
+- **Dokumen dipakai bersama:** SP, BAST, atau Invoice yang diunggah di satu menu langsung terlihat di menu lain (Kwitansi, Rekap Modal, Rekap PFK) karena langsung tersimpan.
+- **Nomor Bukti Setoran (NTPN/STS)** setoran pajak SIPLah langsung terisi nomor invoice begitu invoice diunggah. Kalau Anda mengetik sendiri, isian Anda yang dipakai. Kalau invoice dihapus, nomor yang terisi otomatis ikut dikosongkan.
+- **Validasi dokumen** sekarang hanya memeriksa apakah **BAST dan Invoice sesuai dengan Surat Pesanan**: nomor pesanan, total invoice sama dengan total SP, serta jumlah jenis dan unit barang di invoice/BAST sama dengan SP. Validasi muncul setelah SP dan minimal salah satu dari BAST/Invoice diunggah.
