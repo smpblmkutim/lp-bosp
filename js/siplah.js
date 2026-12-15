@@ -300,9 +300,9 @@ function terapkanDok(t) {
     if (x.bast) { if (!m.bast) m.bast = x.bast.no; if (!m.tgl_batb) m.tgl_batb = x.bast.tgl; if (!m.po && x.bast.ref) m.po = x.bast.ref; if (!m.tgl_spb && x.bast.tgl_ref) m.tgl_spb = x.bast.tgl_ref; }
   });
   const Pf = jget(t, 'pfk_json', []);
-  Pf.forEach(p => { const x = D[p.bukti]; if (!x) { if (p.ntpn_auto) { p.ntpn = ''; p.ntpn_auto = false; p.inv_no = ''; } return; } const no = (x.sp && x.sp.no) || (x.bast && x.bast.ref) || (x.inv && x.inv.ref); if (no && !p.po) p.po = no;
-    if (x.inv) { if (!p.inv) p.inv = invDepan(x.inv.no); p.inv_no = x.inv.no; if (isSiplah(p) && (!p.ntpn || p.ntpn_auto)) { p.ntpn = x.inv.no; p.ntpn_auto = true; } }
-    else if (p.ntpn_auto) { p.ntpn = ''; p.ntpn_auto = false; p.inv_no = ''; } });
+  Pf.forEach(p => { const x = D[p.bukti]; if (!x) { p.inv_no = ''; return; } const no = (x.sp && x.sp.no) || (x.bast && x.bast.ref) || (x.inv && x.inv.ref); if (no && !p.po) p.po = no;
+    if (x.inv) { if (!p.inv) p.inv = invDepan(x.inv.no); p.inv_no = x.inv.no; } else p.inv_no = ''; });
+  isiNtpn(Pf, D, t.modal_json);
   lengkapiUraianPfk(Pf);
   t.pfk_json = Pf;
   // penerima kwitansi = wakil penyedia (pihak pertama) pada BAST / SP, bila masih kosong
@@ -332,6 +332,28 @@ function pecahModal(M, D) {
 }
 /** Nama barang modal masih bawaan BKU (belum diubah pengguna)? */
 function namaModalOtomatis(m) { const n = String(m.nama || '').trim(); return !n || n === namaBarang(m.uraian_bku); }
+/**
+ * Nomor Bukti Setoran (NTPN/STS) setoran pajak SIPLah terisi otomatis bila kosong:
+ * nomor Invoice yang diunggah, atau "nomor-invoice/INV/nomor-pesanan" dari BAST / Rekap Modal (format Toko Ladang).
+ * Isian yang diketik sendiri (ntpn_auto = false) tidak diubah. Mengembalikan true bila ada yang berubah.
+ */
+function isiNtpn(P, D, M) {
+  let ch = false;
+  (P || []).forEach(p => {
+    if (!isSiplah(p) || (p.ntpn && !p.ntpn_auto)) return;
+    const x = (D || {})[p.bukti] || {};
+    let v = x.inv ? x.inv.no : '';
+    if (!v) {
+      const m = (M || []).find(y => y.bukti && y.bukti === p.bukti && (y.inv || y.bast));
+      const bn = (x.bast && x.bast.no) || (m && m.bast) || '', mm = String(bn).match(/^(\d+)\/BAST\/(PO[0-9A-Z]+)/i);
+      const inv = p.inv || (m && m.inv) || (mm ? mm[1] : ''), po = poOf(p) || (m && m.po) || (mm ? mm[2] : '');
+      if (inv && po) v = inv + '/INV/' + po;
+    }
+    if (v && v !== p.ntpn) { p.ntpn = v; p.ntpn_auto = true; ch = true; }
+    else if (!v && p.ntpn_auto && p.ntpn) { p.ntpn = ''; p.ntpn_auto = false; ch = true; }
+  });
+  return ch;
+}
 function invDepan(no) { return String(no || '').split('/')[0]; }
 /**
  * Validasi dokumen SIPLah satu No. BKU: apakah BAST dan Invoice sesuai dengan Surat Pesanan yang diunggah

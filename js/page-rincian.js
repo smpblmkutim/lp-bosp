@@ -54,7 +54,7 @@ function makeRincianPage(mode) {
     T = t ? Object.assign({}, t, { modal_json: JSON.parse(JSON.stringify(jget(t, 'modal_json', []))), pfk_json: JSON.parse(JSON.stringify(jget(t, 'pfk_json', []))), bku_json: jget(t, 'bku_json', null), kw_json: jget(t, 'kw_json', []), dok_json: JSON.parse(JSON.stringify(jget(t, 'dok_json', {}))) }) : null;
     dirty = false; bkuChanged = false; dokChanged = false;
     // dokumen SIPLah yang sudah ada → terapkan aturan terbaru (nama barang, pecahan per judul)
-    if (T && !isModal) { const before = JSON.stringify(T.pfk_json); lengkapiUraianPfk(T.pfk_json); if (JSON.stringify(T.pfk_json) !== before) dirty = true; }
+    if (T && !isModal) { const before = JSON.stringify(T.pfk_json); lengkapiUraianPfk(T.pfk_json); isiNtpn(T.pfk_json, T.dok_json || {}, T.modal_json); if (JSON.stringify(T.pfk_json) !== before) dirty = true; }
     if (T && Object.keys(T.dok_json || {}).length) { const before = JSON.stringify(T[LIST]); terapkanDok(T); if (JSON.stringify(T[LIST]) !== before) { dokChanged = true; dirty = true; } }
   }
   const field = (label, k, v, opt = {}) => '<label class="field field-sm ' + (opt.cls || '') + '"><span>' + label + '</span><input type="' + (opt.type || 'text') + '" data-k="' + k + '" value="' + esc(v || '') + '" placeholder="' + esc(opt.ph || '') + '" class="input h-9 text-body-sm' + (opt.mono ? ' font-mono' : '') + '"' + (opt.max ? ' maxlength="' + opt.max + '"' : '') + '>' + (opt.hint ? '<span class="text-[11px] font-normal" data-hint="' + k + '">' + opt.hint + '</span>' : '') + '</label>';
@@ -87,7 +87,7 @@ function makeRincianPage(mode) {
       nt: !nt ? '<span class="text-on-warning-container">Belum diisi (16 karakter)</span>' : /^[A-Z0-9]{16}$/i.test(nt) ? '<span class="text-status-final-text">✓ 16 karakter</span>' : '<span class="text-on-error-container">NTPN biasanya 16 huruf/angka (sekarang ' + nt.length + ')</span>' };
   }
   function autoNtpn(p) { return ntpnOf(Object.assign({}, p, { ntpn: '' })); }
-  function sipHint(p) { return p.ntpn ? '' : autoNtpn(p) ? '<span class="text-status-final-text">Otomatis dari ' + (p.inv_no ? 'Invoice' : 'Rekap Modal') + ': ' + esc(autoNtpn(p)) + '</span>' : '<span class="text-on-warning-container">Belum diisi</span>'; }
+  function sipHint(p) { return p.ntpn ? (p.ntpn_auto ? '<span class="text-status-final-text">Terisi otomatis dari ' + (p.inv_no ? 'Invoice' : 'BAST / Rekap Modal') + '</span>' : '') : autoNtpn(p) ? '<span class="text-status-final-text">Otomatis dari ' + (p.inv_no ? 'Invoice' : 'Rekap Modal') + ': ' + esc(autoNtpn(p)) + '</span>' : '<span class="text-on-warning-container">Belum diisi</span>'; }
   function pfkCard(p, i) {
     const sip = isSiplah(p), h = pfkHint(p), first = p.bukti && T.pfk_json.findIndex(y => y.bukti === p.bukti) === i;
     const v = p.bukti && dokOf(T, p.bukti).inv, vNil = v ? (p.jenis === 'PPN' ? v.ppn : /PPh\s*22/i.test(p.jenis) ? v.pph : null) : null;
@@ -138,7 +138,7 @@ function makeRincianPage(mode) {
   }
   let ver = 0, lastState = '';
   const stateText = () => lastState === 'saving' ? 'Menyimpan otomatis…' : lastState === 'error' ? 'Gagal menyimpan otomatis — klik Simpan' : lastState === 'saved' ? 'Tersimpan otomatis ' + new Date().toTimeString().slice(0, 5) : (dirty ? 'Menunggu simpan otomatis…' : 'Tersimpan');
-  const AS = registerAutoSaver(autoSaver(silent => save(silent), st => { lastState = st; const d = el && $('[data-dirty]', el); if (d) { d.textContent = stateText(); d.classList.toggle('text-coral-red', st === 'error'); } }));
+  const AS = registerAutoSaver(autoSaver(silent => save(silent), st => { lastState = st; const d = el && $('[data-dirty]', el); if (d) { d.textContent = stateText(); d.classList.toggle('text-coral-red', st === 'error'); } }, mode));
   function markDirty() { dirty = true; ver++; lastState = ''; const d = $('[data-dirty]', el); if (d) d.textContent = 'Menunggu simpan otomatis…'; AS.schedule(); }
   function refreshSum() {
     const s = $('[data-sum]', el); if (!s) return;
@@ -202,7 +202,9 @@ function makeRincianPage(mode) {
     merged[LIST] = T[LIST];
     merged.kw_json = jget(orig, 'kw_json', []);
     if (b0) { merged.modal_json = T.modal_json; merged.pfk_json = T.pfk_json; merged.kw_json = jget(T, 'kw_json', []); }
-    if (d0) { merged.dok_json = T.dok_json; if (!b0) merged[isModal ? 'pfk_json' : 'modal_json'] = jget(orig, isModal ? 'pfk_json' : 'modal_json', []); merged[LIST] = T[LIST]; terapkanDok(merged); }
+    // dokumen terbaru (mungkin baru diunggah di menu lain) → selalu terapkan ke daftar yang akan disimpan
+    merged.dok_json = d0 ? T.dok_json : jget(orig, 'dok_json', {});
+    terapkanDok(merged);
     syncPesanan(merged, isModal ? 'modal' : 'pfk');
     const row = Object.assign({}, orig, { modal_json: JSON.stringify(merged.modal_json), pfk_json: JSON.stringify(merged.pfk_json), kw_json: JSON.stringify(merged.kw_json), bku_json: T.bku_json ? JSON.stringify(T.bku_json) : (orig.bku_json || '') });
     if (d0) row.dok_json = JSON.stringify(T.dok_json);
@@ -210,7 +212,12 @@ function makeRincianPage(mode) {
     const res = await api('saveTrx', { row });
     if (!res.success) { if (!silent) toast(res.message || 'Gagal menyimpan.', 'error'); return false; }
     upsertLocal('trx', res.data.row);
-    if (ver === v) { dirty = false; bkuChanged = false; dokChanged = false; }
+    if (ver === v) {
+      dirty = false; bkuChanged = false; dokChanged = false;
+      // hasil tersimpan berbeda dari tampilan (mis. NTPN/dokumen dari menu lain) → tampilkan yang terbaru
+      const f = trxById(T.id);
+      if (silent && (JSON.stringify(jget(f, LIST, [])) !== JSON.stringify(T[LIST]) || JSON.stringify(jget(f, 'dok_json', {})) !== JSON.stringify(T.dok_json || {}))) { T = null; lastState = 'saved'; render(); }
+    }
     if (silent) return true;
     T = null; lastState = 'saved';
     const t = trxById(curId), ok = modalTotal(jget(t, 'modal_json', [])) === num(t.modal);

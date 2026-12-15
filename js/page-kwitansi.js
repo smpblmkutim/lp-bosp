@@ -80,7 +80,7 @@ const KwitansiPage = (() => {
   }
   let ver = 0, lastState = '';
   const stateText = () => lastState === 'saving' ? 'Menyimpan otomatis…' : lastState === 'error' ? 'Gagal menyimpan otomatis — klik Simpan' : lastState === 'saved' ? 'Tersimpan otomatis ' + new Date().toTimeString().slice(0, 5) : (dirty ? 'Menunggu simpan otomatis…' : 'Tersimpan');
-  const AS = registerAutoSaver(autoSaver(silent => save(silent), st => { lastState = st; const d = el && $('[data-dirty]', el); if (d) { d.textContent = stateText(); d.classList.toggle('text-coral-red', st === 'error'); } }));
+  const AS = registerAutoSaver(autoSaver(silent => save(silent), st => { lastState = st; const d = el && $('[data-dirty]', el); if (d) { d.textContent = stateText(); d.classList.toggle('text-coral-red', st === 'error'); } }, 'kwitansi'));
   function markDirty() { dirty = true; ver++; lastState = ''; const d = $('[data-dirty]', el); if (d) d.textContent = 'Menunggu simpan otomatis…'; AS.schedule(); }
 
   function bind() {
@@ -216,7 +216,11 @@ const KwitansiPage = (() => {
     const res = await api('saveTrx', { row });
     if (!res.success) { if (!silent) toast(res.message || 'Gagal menyimpan.', 'error'); return false; }
     upsertLocal('trx', res.data.row);
-    if (ver === v) { dirty = false; bkuChanged = false; dokChanged = false; }
+    if (ver === v) {
+      dirty = false; bkuChanged = false; dokChanged = false;
+      const f = trxById(T.id);
+      if (silent && JSON.stringify(jget(f, 'dok_json', {})) !== JSON.stringify(T.dok_json || {})) { T = null; lastState = 'saved'; render(); }
+    }
     if (!silent) { T = null; lastState = 'saved'; toast('Data kwitansi tersimpan.'); render(); }
     return true;
   }

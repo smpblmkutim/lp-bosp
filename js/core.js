@@ -374,12 +374,23 @@ function initApp() {
 }
 document.addEventListener('DOMContentLoaded', initApp);
 
+/* ---------- versi aplikasi (yang benar-benar berjalan) ---------- */
+const APP_JS_VERSION = '1.5.2';
+function showAppVersion() {
+  const e = document.getElementById('app-ver'); if (!e) return;
+  const cfg = (window.APP_CONFIG && window.APP_CONFIG.APP_VERSION) || '';
+  e.textContent = 'v' + APP_JS_VERSION;
+  e.title = 'Versi aplikasi ' + APP_JS_VERSION + (cfg && cfg !== APP_JS_VERSION ? ' — versi ' + cfg + ' tersedia, muat ulang halaman' : '');
+  if (cfg && cfg !== APP_JS_VERSION) e.classList.add('!text-coral-red', '!border-coral-red');
+}
+document.addEventListener('DOMContentLoaded', showAppVersion);
+
 /* ---------- simpan otomatis ---------- */
 /**
  * Penyimpan otomatis: schedule() setelah ada perubahan (debounce), flush() saat berpindah halaman.
  * doSave(silent) → Promise<boolean>. onState('saving'|'saved'|'error').
  */
-function autoSaver(doSave, onState) {
+function autoSaver(doSave, onState, page) {
   let tm = null, running = null, again = false;
   const run = async () => {
     tm = null;
@@ -388,6 +399,8 @@ function autoSaver(doSave, onState) {
     running = (async () => { let ok = false; try { ok = await doSave(true); } catch (e) { ok = false; } return ok; })();
     const ok = await running; running = null;
     onState(ok ? 'saved' : 'error');
+    // tersimpan saat pengguna sudah di menu lain → segarkan menu yang sedang tampil
+    if (ok && page && AppState.page !== page) { try { rerender(); } catch (e) {} }
     if (again) { again = false; schedule(600); }
     return ok;
   };

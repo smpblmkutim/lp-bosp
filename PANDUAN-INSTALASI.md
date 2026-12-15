@@ -208,3 +208,9 @@ Uraian yang diubah manual bisa dikembalikan dengan tombol **↺ Kembalikan uraia
 - **Dokumen dipakai bersama:** SP, BAST, atau Invoice yang diunggah di satu menu langsung terlihat di menu lain (Kwitansi, Rekap Modal, Rekap PFK) karena langsung tersimpan.
 - **Nomor Bukti Setoran (NTPN/STS)** setoran pajak SIPLah langsung terisi nomor invoice begitu invoice diunggah. Kalau Anda mengetik sendiri, isian Anda yang dipakai. Kalau invoice dihapus, nomor yang terisi otomatis ikut dikosongkan.
 - **Validasi dokumen** sekarang hanya memeriksa apakah **BAST dan Invoice sesuai dengan Surat Pesanan**: nomor pesanan, total invoice sama dengan total SP, serta jumlah jenis dan unit barang di invoice/BAST sama dengan SP. Validasi muncul setelah SP dan minimal salah satu dari BAST/Invoice diunggah.
+
+## Perubahan v1.5.2
+
+- **Versi aplikasi** tampil di bilah atas, di sebelah judul halaman (misalnya `v1.5.2`). Kalau tandanya merah, berarti versi baru sudah tersedia tetapi perangkat masih memakai versi lama. Muat ulang halaman, atau klik **Muat ulang** pada banner versi baru.
+- **Nomor Bukti Setoran (NTPN/STS)** setoran pajak SIPLah kini terisi otomatis walau Invoice belum diunggah. Nomornya disusun dari nomor BAST / Rekap Modal dengan format `nomor-invoice/INV/nomor-pesanan`, misalnya `13005280/INV/PO6AE7D78048178`. Kalau Invoice diunggah, nomor invoice yang dipakai. Keterangan di bawah kolom menunjukkan asal nomornya.
+- **Simpan otomatis diperbaiki:** dokumen yang diunggah di satu menu lalu langsung pindah ke menu lain tetap tersimpan dan langsung tampil. Sebelumnya menu tujuan bisa menampilkan data lama dan menimpanya.
