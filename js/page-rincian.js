@@ -94,6 +94,14 @@ function makeRincianPage(mode) {
     jget(T, 'kw_json', []).concat(T.modal_json || []).forEach(k => { if (!k.bukti || seen[k.bukti]) return; seen[k.bukti] = 1; out.push({ bukti: k.bukti, tgl: k.tgl_bku || '', rek: String(k.rek || '').split(',')[0], uraian: k.uraian_bku || k.nama || '', jumlah: k.jumlah != null && k.key && String(k.key).indexOf('B|') === 0 ? k.jumlah : (k.harga || k.jumlah || 0) }); });
     return out.sort((a, b) => String(a.bukti).localeCompare(String(b.bukti), 'id', { numeric: true }));
   }
+  /** No. BKU belanja: dropdown dari BKU (klik → semua pilihan selalu muncul); tanpa BKU → isian biasa. */
+  function buktiField(p, sip) {
+    const L = bkuBelanja(), cur = String(p.bukti || '');
+    if (!L.length) return '<label class="field field-sm"><span>No. BKU belanja</span><input type="text" data-k="bukti" value="' + esc(cur) + '" placeholder="' + (sip ? 'BNU13' : 'BPU54') + '" class="input h-9 text-body-sm"></label>';
+    const opts = L.map(b => '<option value="' + esc(b.bukti) + '"' + (b.bukti === cur ? ' selected' : '') + '>' + esc(b.bukti + ' · ' + fmt(b.jumlah) + ' · ' + String(b.uraian).slice(0, 60)) + '</option>').join('');
+    return '<label class="field field-sm"><span>No. BKU belanja</span><select data-k="bukti" class="input h-9 text-body-sm' + (cur ? '' : ' border-amber') + '" title="' + esc(cur) + '">' +
+      '<option value=""' + (cur ? '' : ' selected') + '>— Pilih No. BKU —</option>' + (cur && !L.some(b => b.bukti === cur) ? '<option value="' + esc(cur) + '" selected>' + esc(cur) + '</option>' : '') + opts + '</select></label>';
+  }
   /** Uraian setoran dari uraian belanja di BKU: "Setor PPh 23 <uraian BKU>". */
   function uraianDariBku(it) {
     const b = bkuBelanja().find(x => x.bukti === String(it.bukti || '').trim()); if (!b) return false;
@@ -110,7 +118,7 @@ function makeRincianPage(mode) {
         '</div>' +
       '<div class="flex items-center gap-sm shrink-0"><span class="font-bold tabular-nums" data-tot>' + rp(p.nilai) + '</span><button type="button" class="icon-btn hover:!text-coral-red" data-del="' + i + '" title="Hapus">' + ic('trash') + '</button></div></div>' +
       '<div class="grid grid-cols-2 md:grid-cols-4 gap-sm">' +
-        '<label class="field field-sm"><span>No. BKU belanja</span><input type="text" data-k="bukti" list="pfk-bukti" value="' + esc(p.bukti || '') + '" placeholder="Pilih / ketik ' + (sip ? 'BNU13' : 'BPU54') + '" autocomplete="off" class="input h-9 text-body-sm' + (p.bukti ? '' : ' border-amber') + '"></label>' +
+        buktiField(p, sip) +
         '<label class="field field-sm"><span>Jenis pajak</span><select data-k="jenis" class="input h-9 text-body-sm">' + JENIS_PAJAK.map(j => '<option' + (j === p.jenis ? ' selected' : '') + '>' + j + '</option>').join('') + '</select></label>' +
         '<label class="field field-sm"><span>Nilai</span>' + numField('nilai', p.nilai, 'h-9 text-body-sm') + '</label>' +
         '<div class="field field-sm"><span>Nomor E-Billing</span>' + (sip ? '<div class="h-9 px-sm rounded-md bg-surface-subtle border border-border flex items-center text-body-sm">Belanja Siplah</div>' : '<input type="text" data-k="ebilling" value="' + esc(p.ebilling || '') + '" placeholder="028016812935100" maxlength="20" class="input h-9 text-body-sm font-mono"><span class="text-[11px] font-normal" data-hint="ebilling">' + h.eb + '</span>') + '</div>' +
@@ -143,7 +151,6 @@ function makeRincianPage(mode) {
         (b ? bkuCheckHtml(T) : '<div class="alert-warning">' + ic('alert') + '<span>Belum ada BKU untuk bulan ini.</span></div>') +
         '<a href="#/impor/edit/' + T.id + '" class="btn-outline btn-sm">' + ic('upload') + (b ? 'Ganti BKU' : 'Unggah BKU') + ' di Impor SPTJM & BKU</a>' +
         '<div class="pt-sm border-t border-border flex flex-col gap-sm"><span class="text-label-lg">Dokumen SIPLah</span><span class="text-label-sm text-on-surface-muted">' + (isModal ? 'Unggah Surat Pesanan / BAST / Invoice: nomor & tanggal pesanan, BAST, invoice, serta rincian barang terisi otomatis.' : 'Unggah Invoice (atau SP/BAST): nomor invoice terisi otomatis dan PPN/PPh dicocokkan dengan setoran.') + '</span><label class="btn-outline btn-sm cursor-pointer"><input type="file" accept="application/pdf" multiple class="sr-only" data-dokall>' + ic('upload') + 'Unggah SP / BAST / Invoice</label></div></section>' +
-      (!isModal ? '<datalist id="pfk-bukti">' + bkuBelanja().map(b => '<option value="' + esc(b.bukti) + '">' + esc(b.bukti + ' · ' + fmt(b.jumlah) + ' · ' + String(b.uraian).slice(0, 70)) + '</option>').join('') + '</datalist>' : '') +
             '<section class="xl:col-span-8 card p-md flex flex-col gap-md"><div class="flex flex-wrap items-center justify-between gap-sm pb-sm border-b border-border"><h2 class="font-headline text-title-md">' + (isModal ? 'Daftar Barang Modal' : 'Daftar Setoran Pajak (PFK)') + '</h2><button type="button" class="btn-outline btn-sm" data-add>' + ic('plus') + (isModal ? 'Tambah barang' : 'Tambah setoran') + '</button></div>' +
         (items.length ? items.map(isModal ? modalCard : pfkCard).join('')
           : '<p class="text-body-sm text-on-surface-muted">' + (isModal ? (num(T.modal) ? 'Belum ada rincian barang. Unggah BKU di menu Impor SPTJM & BKU, atau tambah manual.' : 'Tidak ada belanja modal bulan ini — Rekap Modal tercetak "NIHIL".') : 'Belum ada setoran pajak. Unggah BKU di menu Impor SPTJM & BKU, atau tambah manual — bila memang tidak ada, Rekap PFK tercetak "NIHIL".') + '</p>') + '</section></div></div>' +
@@ -174,7 +181,7 @@ function makeRincianPage(mode) {
         if (k === 'jenis') { it.pusat = it.jenis !== 'Pajak Daerah'; if (it.uraian) it.uraian = it.uraian.replace(/^Setor\s+(PPN|PPh\s*\d*(\(2\))?|Pajak Daerah)/i, 'Setor ' + it.jenis); }
         if (k === 'po' || k === 'inv') syncPesanan(T, isModal ? 'modal' : 'pfk');
         if (k === 'ntpn') it.ntpn_auto = false;
-        if (k === 'bukti' && !isModal && uraianDariBku(it)) { const ui = $('input[data-k="uraian"]', card); if (ui) ui.value = it.uraian; inp.classList.remove('border-amber'); }
+        if (k === 'bukti' && !isModal && uraianDariBku(it)) { const ui = $('input[data-k="uraian"]', card); if (ui) ui.value = it.uraian; inp.classList.toggle('border-amber', !it.bukti); }
         if (k === 'uraian') { it.uraian_auto = false; it.uraian_bku_auto = false; }
         it.manual = it.manual || !it.key; markDirty();
         if (k === 'jumlah') $('[data-sat]', card).textContent = rp(hargaSatuan(it));
