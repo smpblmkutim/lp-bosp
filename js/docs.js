@@ -255,7 +255,7 @@ function docRegSP2B(c) {
 
 /* ---------------------------------------------------------------- 8. Rekap Belanja Modal */
 function bastOf(m) { return m.bast || (m.inv && m.po ? m.inv + '/BAST/' + m.po : ''); }
-function ntpnOf(p) { return p.ntpn || (isSiplah(p) && p.inv && p.po ? p.inv + '/INV/' + p.po : ''); }
+function ntpnOf(p) { return p.ntpn || (isSiplah(p) && p.inv_no) || (isSiplah(p) && p.inv && p.po ? p.inv + '/INV/' + p.po : ''); }
 function uraianPfk(p) { const u = String(p.uraian || '').trim(); return isSiplah(p) && /nomor pesanan$/i.test(u) && poOf(p) ? u + ' ' + poOf(p) : u; }
 function docModal(c) {
   const items = jget(c.t, 'modal_json', []), tw = Math.ceil(c.bl / 3), pb = resolvePejabat('Pengurus Barang', c.t.dana, c.th, c.bl) || { nama: '…………………………', pakai_nip: 'Tidak' };

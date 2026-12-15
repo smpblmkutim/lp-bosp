@@ -58,8 +58,8 @@ const KwitansiPage = (() => {
       '<div class="flex flex-col gap-sm"><span class="text-label-lg">Buku Kas Umum (BKU)</span>' +
         (b ? '<div class="alert-info">' + ic('checkCircle') + '<span>Satu kwitansi per No. BKU.</span></div><p class="text-label-sm text-on-surface-muted">Sumber: ' + esc(b.nama || 'BKU') + '</p>' : '<div class="alert-warning">' + ic('alert') + '<span>Belum ada BKU untuk bulan ini.</span></div>') +
         '<a href="#/impor/edit/' + T.id + '" class="btn-outline btn-sm">' + ic('upload') + (b ? 'Ganti BKU' : 'Unggah BKU') + ' di Impor SPTJM & BKU</a>' +
-        '</div><div class="flex flex-col gap-sm md:pl-md md:border-l border-border"><span class="text-label-lg">Dokumen SIPLah</span><span class="text-label-sm text-on-surface-muted">SP/PO & BAST, boleh banyak file sekaligus.</span>' +
-          '<label class="btn-outline btn-sm cursor-pointer"><input type="file" accept="application/pdf" multiple class="sr-only" data-dokall>' + ic('upload') + 'Unggah SP / BAST</label>' +
+        '</div><div class="flex flex-col gap-sm md:pl-md md:border-l border-border"><span class="text-label-lg">Dokumen SIPLah</span><span class="text-label-sm text-on-surface-muted">SP/PO, BAST & Invoice, boleh banyak file sekaligus.</span>' +
+          '<label class="btn-outline btn-sm cursor-pointer"><input type="file" accept="application/pdf" multiple class="sr-only" data-dokall>' + ic('upload') + 'Unggah SP / BAST / Invoice</label>' +
           '<span class="text-label-sm text-on-surface-muted">' + Object.keys(T.dok_json || {}).length + ' belanja sudah berdokumen</span></div>' +
         '<div class="flex flex-col gap-sm xl:pl-md xl:border-l border-border"><span class="text-label-lg">Isi penerima sekaligus</span><input id="kw-bulk" list="kw-penerima" class="input h-9 text-body-sm" placeholder="Nama penerima"><button type="button" class="btn-outline btn-sm" data-bulk>Isi untuk yang masih kosong</button></div>' +
         '<div class="flex flex-col gap-sm md:pl-md md:border-l border-border"><span class="text-label-lg">Atur tanggal <span class="text-label-sm text-on-surface-muted font-normal">(kwitansi terpilih)</span></span>' +

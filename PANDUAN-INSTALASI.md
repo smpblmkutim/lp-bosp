@@ -190,3 +190,14 @@ Uraian yang diubah manual bisa dikembalikan dengan tombol **↺ Kembalikan uraia
 - **Rekap PFK / NTPN:** uraian pengeluaran setoran pajak SIPLah langsung berisi nomor pesanan, sama dengan yang tercetak. Contohnya *"Setor PPN Belanja Baju Kaos Jersey sesuai belanja siplah nomor pesanan PO6B0388F0ADB68"*. Uraian yang sudah tersimpan ikut dilengkapi saat menu dibuka. Klik **Simpan** untuk menyimpannya.
 - **Kwitansi:** kolom **Penerima** terisi otomatis dengan nama pihak pertama atau pemilik toko pada BAST atau Surat Pesanan, misalnya *Vicky Septya Nanda* (Pemilik Toko VISENA) atau *Suharto* (Direktur BERKAT ANDA JAYA). Nama dari BAST lebih diutamakan. Penerima yang sudah Anda isi tidak diubah.
 - SP/BAST yang diunggah sebelum versi ini belum menyimpan nama pemilik toko. Hapus (×) lalu unggah ulang dokumennya agar penerima terisi.
+
+## Perubahan v1.5.0 — Invoice SIPLah
+
+- Selain Surat Pesanan dan BAST, sekarang **Invoice / Bukti Pembayaran** SIPLah juga bisa diunggah. Tombolnya **Unggah SP / BAST / Invoice** ada di menu **Kwitansi**, **Rekap Modal**, dan **Rekap PFK / NTPN**, per belanja maupun sekaligus banyak file. Jenis dokumen dikenali otomatis.
+- Yang dibaca dari invoice: nomor & tanggal invoice, tanggal pemesanan & pembayaran, nomor pesanan, penyedia & NPWP-nya, rincian barang (harga sebelum PPN, PPN per item, jumlah dipesan/diterima), grand total, PPN, PPh 22, dan DPP PPh. Sudah diuji dengan invoice Toko Ladang dan Eurekabookhouse.
+- **Rekap PFK / NTPN:** nomor invoice otomatis menjadi **Nomor Bukti Setoran** setoran pajak SIPLah (kalau kolom NTPN masih kosong). Di bawah tiap setoran tampil hasil cek: *✓ Sesuai invoice PPN Rp …* atau *✗ Invoice mencatat …*.
+- **Rekap Modal:** nomor invoice (angka depan) dan nomor pesanan terisi bila masih kosong.
+- **Validasi dokumen:** setiap belanja yang berdokumen mendapat tanda **✓ Dokumen cocok** atau **✗ n tidak cocok**. Klik tanda itu untuk melihat rinciannya. Yang dicek:
+  - total invoice sama dengan belanja di BKU dan dengan total Surat Pesanan,
+  - PPN dan PPh 22 di invoice sama dengan setoran di Rekap PFK,
+  - jumlah barang yang diterima di BAST sama dengan invoice.
