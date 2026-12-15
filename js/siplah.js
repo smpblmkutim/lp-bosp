@@ -303,6 +303,7 @@ function terapkanDok(t) {
   Pf.forEach(p => { const x = D[p.bukti]; if (!x) { p.inv_no = ''; return; } const no = (x.sp && x.sp.no) || (x.bast && x.bast.ref) || (x.inv && x.inv.ref); if (no && !p.po) p.po = no;
     if (x.inv) { if (!p.inv) p.inv = invDepan(x.inv.no); p.inv_no = x.inv.no; } else p.inv_no = ''; });
   isiNtpn(Pf, D, t.modal_json);
+  if (t.kw_json) samakanUraianPfk(Pf, t);
   lengkapiUraianPfk(Pf);
   t.pfk_json = Pf;
   // penerima kwitansi = wakil penyedia (pihak pertama) pada BAST / SP, bila masih kosong
@@ -351,6 +352,23 @@ function isiNtpn(P, D, M) {
     }
     if (v && v !== p.ntpn) { p.ntpn = v; p.ntpn_auto = true; ch = true; }
     else if (!v && p.ntpn_auto && p.ntpn) { p.ntpn = ''; p.ntpn_auto = false; ch = true; }
+  });
+  return ch;
+}
+/**
+ * Uraian setoran pajak SIPLah mengikuti uraian kwitansi dengan No. BKU sama:
+ * kwitansi "Belanja X pada belanja Siplah sesuai pesanan nomor PO… tanggal dd/mm/yyyy"
+ * → PFK "Setor PPN Belanja X pada belanja Siplah sesuai pesanan nomor PO…" (tanpa tanggal).
+ * Uraian yang sudah diubah sendiri (uraian_auto = false) tidak disentuh. Mengembalikan true bila berubah.
+ */
+function samakanUraianPfk(P, t) {
+  const K = jget(t, 'kw_json', []); let ch = false;
+  (P || []).forEach(p => {
+    if (!isSiplah(p) || !p.bukti || p.uraian_auto === false) return;
+    const k = K.find(z => z.bukti === p.bukti); if (!k) return;
+    const ku = String(kwUraian(k, t) || '').replace(/\s+tanggal\s+\d{1,2}\/\d{1,2}\/\d{4}\s*$/i, '').trim(); if (!ku) return;
+    const v = 'Setor ' + (p.jenis || 'PPN') + ' ' + ku;
+    if (v !== p.uraian) { p.uraian = v; p.uraian_auto = true; ch = true; }
   });
   return ch;
 }

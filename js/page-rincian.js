@@ -54,7 +54,7 @@ function makeRincianPage(mode) {
     T = t ? Object.assign({}, t, { modal_json: JSON.parse(JSON.stringify(jget(t, 'modal_json', []))), pfk_json: JSON.parse(JSON.stringify(jget(t, 'pfk_json', []))), bku_json: jget(t, 'bku_json', null), kw_json: jget(t, 'kw_json', []), dok_json: JSON.parse(JSON.stringify(jget(t, 'dok_json', {}))) }) : null;
     dirty = false; bkuChanged = false; dokChanged = false;
     // dokumen SIPLah yang sudah ada → terapkan aturan terbaru (nama barang, pecahan per judul)
-    if (T && !isModal) { const before = JSON.stringify(T.pfk_json); lengkapiUraianPfk(T.pfk_json); isiNtpn(T.pfk_json, T.dok_json || {}, T.modal_json); if (JSON.stringify(T.pfk_json) !== before) dirty = true; }
+    if (T && !isModal) { const before = JSON.stringify(T.pfk_json); lengkapiUraianPfk(T.pfk_json); isiNtpn(T.pfk_json, T.dok_json || {}, T.modal_json); samakanUraianPfk(T.pfk_json, T); if (JSON.stringify(T.pfk_json) !== before) dirty = true; }
     if (T && Object.keys(T.dok_json || {}).length) { const before = JSON.stringify(T[LIST]); terapkanDok(T); if (JSON.stringify(T[LIST]) !== before) { dokChanged = true; dirty = true; } }
   }
   const field = (label, k, v, opt = {}) => '<label class="field field-sm ' + (opt.cls || '') + '"><span>' + label + '</span><input type="' + (opt.type || 'text') + '" data-k="' + k + '" value="' + esc(v || '') + '" placeholder="' + esc(opt.ph || '') + '" class="input h-9 text-body-sm' + (opt.mono ? ' font-mono' : '') + '"' + (opt.max ? ' maxlength="' + opt.max + '"' : '') + '>' + (opt.hint ? '<span class="text-[11px] font-normal" data-hint="' + k + '">' + opt.hint + '</span>' : '') + '</label>';
@@ -159,6 +159,7 @@ function makeRincianPage(mode) {
         if (k === 'jenis') { it.pusat = it.jenis !== 'Pajak Daerah'; if (it.uraian) it.uraian = it.uraian.replace(/^Setor\s+(PPN|PPh\s*\d*(\(2\))?|Pajak Daerah)/i, 'Setor ' + it.jenis); }
         if (k === 'po' || k === 'inv') syncPesanan(T, isModal ? 'modal' : 'pfk');
         if (k === 'ntpn') it.ntpn_auto = false;
+        if (k === 'uraian') it.uraian_auto = false;
         it.manual = it.manual || !it.key; markDirty();
         if (k === 'jumlah') $('[data-sat]', card).textContent = rp(hargaSatuan(it));
         const u = $('[data-ur]', card); if (u && (k === 'uraian' || k === 'ntpn')) u.textContent = 'Tercetak: ' + uraianPfk(it);

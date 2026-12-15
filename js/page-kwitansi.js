@@ -208,10 +208,10 @@ const KwitansiPage = (() => {
     const v = ver, b0 = bkuChanged, d0 = dokChanged, orig = trxById(T.id);
     const row = Object.assign({}, orig, { kw_json: JSON.stringify(T.kw_json) });
     if (b0) Object.assign(row, { modal_json: JSON.stringify(T.modal_json), pfk_json: JSON.stringify(T.pfk_json), bku_json: JSON.stringify(T.bku_json) });
-    if (d0) {   // dokumen SIPLah → isi Rekap Modal & PFK terbaru
-      const m = terapkanDok({ modal_json: b0 ? T.modal_json : jget(orig, 'modal_json', []), pfk_json: b0 ? T.pfk_json : jget(orig, 'pfk_json', []), dok_json: T.dok_json });
-      Object.assign(row, { dok_json: JSON.stringify(T.dok_json), modal_json: JSON.stringify(m.modal_json), pfk_json: JSON.stringify(m.pfk_json) });
-    }
+    // dokumen SIPLah & uraian kwitansi → Rekap Modal & PFK terbaru (uraian setoran pajak mengikuti uraian kwitansi)
+    const m = terapkanDok({ modal_json: b0 ? T.modal_json : jget(orig, 'modal_json', []), pfk_json: b0 ? T.pfk_json : jget(orig, 'pfk_json', []), dok_json: d0 ? T.dok_json : jget(orig, 'dok_json', {}), kw_json: T.kw_json });
+    Object.assign(row, { modal_json: JSON.stringify(m.modal_json), pfk_json: JSON.stringify(m.pfk_json) });
+    if (d0) row.dok_json = JSON.stringify(T.dok_json);
     row.pecahan = pecahanOf(orig);
     const res = await api('saveTrx', { row });
     if (!res.success) { if (!silent) toast(res.message || 'Gagal menyimpan.', 'error'); return false; }

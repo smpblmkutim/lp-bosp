@@ -214,3 +214,11 @@ Uraian yang diubah manual bisa dikembalikan dengan tombol **↺ Kembalikan uraia
 - **Versi aplikasi** tampil di bilah atas, di sebelah judul halaman (misalnya `v1.5.2`). Kalau tandanya merah, berarti versi baru sudah tersedia tetapi perangkat masih memakai versi lama. Muat ulang halaman, atau klik **Muat ulang** pada banner versi baru.
 - **Nomor Bukti Setoran (NTPN/STS)** setoran pajak SIPLah kini terisi otomatis walau Invoice belum diunggah. Nomornya disusun dari nomor BAST / Rekap Modal dengan format `nomor-invoice/INV/nomor-pesanan`, misalnya `13005280/INV/PO6AE7D78048178`. Kalau Invoice diunggah, nomor invoice yang dipakai. Keterangan di bawah kolom menunjukkan asal nomornya.
 - **Simpan otomatis diperbaiki:** dokumen yang diunggah di satu menu lalu langsung pindah ke menu lain tetap tersimpan dan langsung tampil. Sebelumnya menu tujuan bisa menampilkan data lama dan menimpanya.
+
+## Perubahan v1.5.3
+
+- **Uraian Rekap PFK / NTPN mengikuti uraian Kwitansi** untuk setoran pajak SIPLah dengan No. BKU yang sama. Kalimatnya diawali "Setor" + jenis pajak, dan tanggal pesanan di belakangnya dibuang:
+  - Kwitansi: *Belanja Lemari Besi OMS 2P 001 pada belanja Siplah sesuai pesanan nomor PO6AE7D78048178 tanggal 02/11/2026*
+  - Rekap PFK: *Setor PPN Belanja Lemari Besi OMS 2P 001 pada belanja Siplah sesuai pesanan nomor PO6AE7D78048178*
+- Kalau uraian kwitansi diubah, uraian setoran pajaknya ikut berubah otomatis.
+- Kalau uraian di Rekap PFK diketik sendiri, uraian itu tidak lagi diubah otomatis.
