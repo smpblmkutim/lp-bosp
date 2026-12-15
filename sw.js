@@ -5,7 +5,7 @@
    • Update berversi       → naikkan VERSION (pakai scripts/bump_version.py)
    Letakkan file ini di ROOT aplikasi (satu folder dengan index.html).
    ========================================================================== */
-const VERSION = 'lpbosp-v1.5.3';            // ← NAIKKAN setiap kali file frontend berubah
+const VERSION = 'lpbosp-v1.5.4';            // ← NAIKKAN setiap kali file frontend berubah
 const SPA = true;                        // true = 1 halaman (routing #), false = banyak halaman .html
 const OFFLINE_PAGE = 'offline.html';     // cadangan bila halaman belum pernah di-cache
 
@@ -15,23 +15,23 @@ const SHELL = [
   'index.html',
   'manifest.webmanifest',
   'offline.html',
-  'pwa.js?v=1.5.3',
-  'css/app.css?v=1.5.3',
-  'js/config.js?v=1.5.3',
-  'js/util.js?v=1.5.3',
-  'js/core.js?v=1.5.3',
-  'js/docs.js?v=1.5.3',
-  'js/arkas.js?v=1.5.3',
-  'js/bku.js?v=1.5.3',
-  'js/siplah.js?v=1.5.3',
-  'js/page-dashboard.js?v=1.5.3',
-  'js/page-impor.js?v=1.5.3',
-  'js/page-data.js?v=1.5.3',
-  'js/page-rincian.js?v=1.5.3',
-  'js/page-kwitansi.js?v=1.5.3',
-  'js/page-cetak.js?v=1.5.3',
-  'js/page-kop.js?v=1.5.3',
-  'js/page-pengaturan.js?v=1.5.3',
+  'pwa.js?v=1.5.4',
+  'css/app.css?v=1.5.4',
+  'js/config.js?v=1.5.4',
+  'js/util.js?v=1.5.4',
+  'js/core.js?v=1.5.4',
+  'js/docs.js?v=1.5.4',
+  'js/arkas.js?v=1.5.4',
+  'js/bku.js?v=1.5.4',
+  'js/siplah.js?v=1.5.4',
+  'js/page-dashboard.js?v=1.5.4',
+  'js/page-impor.js?v=1.5.4',
+  'js/page-data.js?v=1.5.4',
+  'js/page-rincian.js?v=1.5.4',
+  'js/page-kwitansi.js?v=1.5.4',
+  'js/page-cetak.js?v=1.5.4',
+  'js/page-kop.js?v=1.5.4',
+  'js/page-pengaturan.js?v=1.5.4',
   'icons/logo.svg',
   'icons/icon-192.png',
   'icons/icon-512.png',

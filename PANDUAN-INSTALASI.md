@@ -222,3 +222,8 @@ Uraian yang diubah manual bisa dikembalikan dengan tombol **↺ Kembalikan uraia
   - Rekap PFK: *Setor PPN Belanja Lemari Besi OMS 2P 001 pada belanja Siplah sesuai pesanan nomor PO6AE7D78048178*
 - Kalau uraian kwitansi diubah, uraian setoran pajaknya ikut berubah otomatis.
 - Kalau uraian di Rekap PFK diketik sendiri, uraian itu tidak lagi diubah otomatis.
+
+## Perubahan v1.5.4
+
+- **Tambah setoran di Rekap PFK / NTPN:** kolom **No. BKU belanja** menampilkan daftar pilihan dari BKU yang diunggah, misalnya *BPU54 · 1.590.000 · Perjalanan Dinas…*. Bisa dipilih, atau diketik lalu dipilih dari saran yang muncul.
+- Setelah No. BKU dipilih, **Uraian pengeluaran terisi otomatis** dari uraian belanja di BKU, diawali jenis pajaknya. Contohnya *Setor PPh 23 Perjalanan Dinas Luar Daerah Luar Provinsi (Kategori I)-Penginapan, …*. Kalau jenis pajak diganti, awalan "Setor …" ikut berganti. Uraian yang sudah Anda ketik sendiri tidak ditimpa.

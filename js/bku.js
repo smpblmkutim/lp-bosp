@@ -198,7 +198,7 @@ function mergeItems(oldList, newList, manualKeys) {
   }).concat((oldList || []).filter(o => o.manual && !newList.find(n => n.key === o.key)));
 }
 const MODAL_MANUAL = ['nama', 'jumlah', 'kib', 'tgl_spb', 'po', 'inv', 'tgl_batb', 'bast', 'merk', 'penulis', 'type', 'ukuran', 'bahan'];
-const PFK_MANUAL = ['uraian', 'jenis', 'pusat', 'siplah', 'ebilling', 'ntpn', 'ntpn_auto', 'inv_no', 'uraian_auto', 'po', 'inv', 'bukti', 'barang'];
+const PFK_MANUAL = ['uraian', 'jenis', 'pusat', 'siplah', 'ebilling', 'ntpn', 'ntpn_auto', 'inv_no', 'uraian_auto', 'uraian_bku_auto', 'po', 'inv', 'bukti', 'barang'];
 
 /** Bandingkan ringkasan BKU dengan angka laporan (SPTJM). */
 function bkuChecks(S, t) {
