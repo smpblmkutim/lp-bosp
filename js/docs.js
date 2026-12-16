@@ -3,6 +3,9 @@
    Urutan dokumen: SP2B → Rekapitulasi → SPTJM → LRA → Register Kas → BA Kas
    ========================================================================== */
 const DOCS = [
+  { id: 'cov_utama', nama: 'Cover Utama SPJ Fisik (logo, per semester)', singkat: 'Cover Utama', land: false, def: false },
+  { id: 'cov_spj', nama: 'Cover Laporan Pertanggungjawaban (bulanan)',  singkat: 'Cover SPJ', land: false, def: false },
+  { id: 'cov_tu',  nama: 'Cover Laporan Penatausahaan (bulanan)',       singkat: 'Cover Penatausahaan', land: false, def: false },
   { id: 'sp2b',   nama: 'Surat Permintaan Pengesahan Belanja (SP2B)', singkat: 'SP2B', land: false, def: true },
   { id: 'rekap',  nama: 'Rekapitulasi Laporan Realisasi',             singkat: 'Rekapitulasi', land: true, def: true },
   { id: 'sptjm',  nama: 'Surat Pernyataan Tanggung Jawab Mutlak',     singkat: 'SPTJM', land: false, def: true },
@@ -310,9 +313,9 @@ function kwitansiBox(c, k) {
   return '<div class="kw">' +
     '<div class="kw-head"><div class="b u">UNTUK DINAS</div><table class="kw-meta"><tr><td>Tahun Anggaran</td><td>: ' + c.th + '</td></tr><tr><td>Nomor BKU</td><td>: ' + esc(k.bukti) + '</td></tr><tr><td>Kode Rekening</td><td>: ' + esc(k.rek) + '</td></tr></table></div>' +
     '<div class="c b u kw-title">KWITANSI / BUKTI PEMBAYARAN</div>' +
-    '<table class="kw-body"><tr><td class="kw-l">Sudah terima dari</td><td>: Bendahara ' + sb + ' ' + esc(c.sekolah) + '</td></tr>' +
-    '<tr><td class="kw-l">Terbilang</td><td><span class="kw-colon">:</span><div class="kw-terbilang">' + terbilangRp(k.jumlah) + '</div></td></tr>' +
-    '<tr><td class="kw-l">Untuk Pembayaran</td><td>: ' + esc(kwUraian(k, c.t)) + '</td></tr></table>' +
+    '<table class="kw-body"><colgroup><col style="width:33mm"><col style="width:4mm"><col></colgroup><tr><td class="kw-l">Sudah terima dari</td><td class="kw-c">:</td><td>Bendahara ' + sb + ' ' + esc(c.sekolah) + '</td></tr>' +
+    '<tr><td class="kw-l">Terbilang</td><td class="kw-c">:</td><td><div class="kw-terbilang">' + terbilangRp(k.jumlah) + '</div></td></tr>' +
+    '<tr><td class="kw-l">Untuk Pembayaran</td><td class="kw-c">:</td><td>' + esc(kwUraian(k, c.t)) + '</td></tr></table>' +
     '<div class="kw-mid"><div class="kw-jml"><span class="kw-l">Jumlah Uang</span><span>: </span><span class="kw-rp"><b>Rp</b><b>' + fmt(k.jumlah) + '</b></span></div>' +
     '<div class="kw-terima"><div>' + esc(c.kotaSekolah) + ', ' + tg + '</div><div>Yang menerima</div><div class="kw-sp"></div><div class="u">' + esc(k.penerima || '……………………………') + '</div></div></div>' +
     '<div class="kw-line"></div><div class="r kw-lunas">Setuju dan lunas dibayar tanggal, ' + tgL + '</div>' +
@@ -345,9 +348,49 @@ function kwitansiPages(c, items, perPage, opt = {}) {
 }
 function docKw(c) { return kwitansiPages(c, jget(c.t, 'kw_json', []), 2); }
 
-const DOC_FN = { kw: docKw, modal: docModal, pfk: docPFK, sp2b: docSP2B, rekap: docRekap, sptjm: docSPTJM, lra: docLRA, regkas: docRegKas, bakas: docBAKas, regsp2b: docRegSP2B };
+const DOC_FN = { cov_utama: docCovUtama, cov_spj: docCovSpj, cov_tu: docCovTu, kw: docKw, modal: docModal, pfk: docPFK, sp2b: docSP2B, rekap: docRekap, sptjm: docSPTJM, lra: docLRA, regkas: docRegKas, bakas: docBAKas, regsp2b: docRegSP2B };
 
 /** Cetak: salin dokumen ke #print-root, atur ukuran kertas, panggil dialog cetak browser. */
+/* ---------------------------------------------------------------- cover */
+const COVER_WARNA = { cov_utama: '#00B0F0', cov_spj: '#9DC3E6', cov_tu: '#BDD7EE' };
+const SATUAN_ANGKA = ['', 'SATU', 'DUA', 'TIGA', 'EMPAT'];
+function coverWarna(id) { return profil('cover_warna_' + id, COVER_WARNA[id]) || COVER_WARNA[id]; }
+/** Logo cover: logo cover yang diunggah, atau logo pada kop SPTJM (kop sekolah). */
+function coverLogoSrc() {
+  const L = B().logos || {}, own = profil('cover_logo');
+  if (own && L[own]) return L[own];
+  const k = (B().kop || []).find(x => x.id === profil('kop_sptjm')) || {};
+  return L[k.logo_kiri] || L[k.logo_kanan] || '';
+}
+/** Semester & rentang bulan cover utama: isian Pengaturan Cover, atau otomatis dari bulan laporan. */
+function coverPeriode(c) {
+  const sem = +profil('cover_semester') || (c.bl <= 6 ? 1 : 2);
+  const dari = +profil('cover_dari') || (sem === 1 ? 1 : 7), sampai = +profil('cover_sampai') || (sem === 1 ? 6 : 12);
+  return { sem, dari, sampai };
+}
+function coverProgram(c) {
+  const jenis = String(c.dana.nama || '').replace(/^\s*BOSP\s*/i, '').trim();
+  return { sebut: (c.dana.sebutan || 'BOSP').toUpperCase(), jenis: jenis.toUpperCase() };
+}
+function coverFrame(id, inner) {
+  return '<div class="doc cov-doc" data-doc="' + id + '"><div class="cov-frame"><div class="cov-in" style="background:' + esc(coverWarna(id)) + '">' + inner + '</div></div></div>';
+}
+function docCovBulan(c, judul, id) {
+  const P = coverProgram(c);
+  return coverFrame(id, '<div class="cov-top">LAPORAN<br>' + judul + '<br>BANTUAN OPERASIONAL<br>SATUAN PENDIDIKAN (' + esc(P.sebut) + ')' + (P.jenis ? '<br>' + esc(P.jenis) : '') + '</div>' +
+    '<div class="cov-mid">BULAN ' + esc(c.bulan.toUpperCase()) + '</div><div class="cov-bot">TAHUN ANGGARAN ' + c.th + '</div>');
+}
+function docCovSpj(c) { return docCovBulan(c, 'PERTANGGUNG JAWABAN', 'cov_spj'); }
+function docCovTu(c) { return docCovBulan(c, 'PENATAUSAHAAN', 'cov_tu'); }
+function docCovUtama(c) {
+  const P = coverProgram(c), R = coverPeriode(c), logo = coverLogoSrc();
+  const kec = profil('kecamatan'), kab = profil('kabupaten', 'Kutai Timur'), prov = profil('provinsi', 'Kalimantan Timur');
+  return coverFrame('cov_utama', '<div class="cov-top cov-u">LAPORAN<br>PERTANGGUNG JAWABAN<br>BANTUAN OPERASIONAL SATUAN<br>PENDIDIKAN (' + esc(P.sebut) + ')' + (P.jenis ? ' ' + esc(P.jenis) : '') +
+      '<br>SEMESTER ' + R.sem + ' ( ' + (SATUAN_ANGKA[R.sem] || R.sem) + ' )<br>BULAN ' + BULAN[R.dari - 1].toUpperCase() + ' S/D ' + BULAN[R.sampai - 1].toUpperCase() + '<br>TAHUN ' + c.th + '</div>' +
+    '<div class="cov-logo">' + (logo ? '<img src="' + logo + '" alt="">' : '<div class="cov-nologo">Logo sekolah<br>(unggah di Pengaturan Cover)</div>') + '</div>' +
+    '<div class="cov-bot cov-u2">' + esc(String(c.sekolah || '').toUpperCase()) + '<br>' + (kec ? 'KEC. ' + esc(kec.toUpperCase()) + '<br>' : '') + (kab ? 'KAB. ' + esc(kab.toUpperCase().replace(/^KAB(UPATEN)?\.?\s*/, '')) + '<br>' : '') + (prov ? 'PROVINSI ' + esc(prov.toUpperCase().replace(/^PROV(INSI)?\.?\s*/, '')) : '') + '</div>');
+}
+
 function printDocs(html, paper) {
   const root = $('#print-root');
   root.className = 'paper-' + (paper || 'A4').toLowerCase();

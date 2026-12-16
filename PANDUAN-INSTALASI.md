@@ -231,3 +231,17 @@ Uraian yang diubah manual bisa dikembalikan dengan tombol **↺ Kembalikan uraia
 ## Perubahan v1.5.5
 
 - Kolom **No. BKU belanja** di Rekap PFK / NTPN sekarang berupa **dropdown**. Setiap kali diklik, semua pilihan belanja dari BKU selalu muncul, termasuk setelah salah satu dipilih. Kalau bulan itu belum punya BKU, kolomnya tetap berupa isian biasa.
+
+## Perubahan v1.6.0 — Cover laporan
+
+- Di **Cetak Laporan** ada 3 cover baru di daftar dokumen (tidak tercentang otomatis):
+  1. **Cover Utama SPJ Fisik**: LAPORAN PERTANGGUNG JAWABAN … SEMESTER 1 (SATU) BULAN JANUARI S/D JUNI TAHUN …, lengkap dengan logo sekolah dan nama sekolah, kecamatan, kabupaten, serta provinsi.
+  2. **Cover Laporan Pertanggungjawaban (bulanan)**: … BULAN NOVEMBER, TAHUN ANGGARAN ….
+  3. **Cover Laporan Penatausahaan (bulanan)**.
+- Begitu salah satu cover dicentang, muncul kartu **Pengaturan Cover**:
+  - **Warna latar** tiap cover bisa dipilih bebas. Ada tombol **Bawaan** untuk kembali ke warna awal dan **Putih** untuk tanpa warna.
+  - **Logo cover utama** bisa diunggah. Kalau belum diunggah, dipakai logo dari kop sekolah (kop SPTJM).
+  - **Semester / Dari bulan / Sampai bulan** untuk cover utama. Kalau dibiarkan *Otomatis*, semester 1 = Januari s/d Juni dan semester 2 = Juli s/d Desember, mengikuti bulan laporan.
+  - Semua pengaturan cover tersimpan otomatis.
+- Nama sekolah, kecamatan, **kabupaten**, dan **provinsi** diambil dari **Pengaturan › Profil**. Kolom kabupaten dan provinsi baru ditambahkan di sana.
+- **Kwitansi:** isi setelah tanda titik dua kini rata. Baris uraian yang panjang turun tepat di bawah awal teks, tidak lagi di bawah label.

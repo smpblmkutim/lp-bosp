@@ -375,7 +375,7 @@ function initApp() {
 document.addEventListener('DOMContentLoaded', initApp);
 
 /* ---------- versi aplikasi (yang benar-benar berjalan) ---------- */
-const APP_JS_VERSION = '1.5.5';
+const APP_JS_VERSION = '1.6.0';
 function showAppVersion() {
   const e = document.getElementById('app-ver'); if (!e) return;
   const cfg = (window.APP_CONFIG && window.APP_CONFIG.APP_VERSION) || '';

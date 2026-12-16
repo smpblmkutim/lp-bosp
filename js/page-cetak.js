@@ -11,6 +11,49 @@ const CetakPage = (() => {
     return t;
   }
 
+  /* ---------- pengaturan cover (warna latar, logo, periode) ---------- */
+  const COV_NAMA = { cov_utama: 'Cover utama SPJ', cov_spj: 'Cover SPJ bulanan', cov_tu: 'Cover Penatausahaan' };
+  let covPending = {}, covTimer = null;
+  function setProfilCover(key, val) {
+    B().profil[key] = val; persistBoot();
+    covPending[key] = val; clearTimeout(covTimer);
+    covTimer = setTimeout(async () => { const data = covPending; covPending = {}; const r = await api('saveProfil', { data }); if (!r.success) toast(r.message || 'Pengaturan cover gagal disimpan.', 'error'); }, 700);
+  }
+  function coverCard() {
+    if (!['cov_utama', 'cov_spj', 'cov_tu'].some(id => S.docs.has(id))) return '';
+    const logo = coverLogoSrc(), own = profil('cover_logo');
+    const opt = (k, list) => '<select data-cp="' + k + '" class="input h-9 text-body-sm">' + list.map(o => '<option value="' + o[0] + '"' + (String(profil(k) || '') === String(o[0]) ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select>';
+    const bln = [['', 'Otomatis']].concat(BULAN.map((b, i) => [i + 1, b]));
+    return '<div class="card p-md flex flex-col gap-sm mt-md"><h2 class="card-h">Pengaturan Cover</h2>' +
+      '<span class="text-label-sm text-on-surface-muted">Warna latar</span>' +
+      ['cov_utama', 'cov_spj', 'cov_tu'].map(id => '<div class="flex items-center gap-sm"><input type="color" data-cw="' + id + '" value="' + esc(coverWarna(id)) + '" class="w-10 h-8 rounded border border-border cursor-pointer p-0.5 bg-surface"><span class="text-body-sm flex-1">' + COV_NAMA[id] + '</span><button type="button" class="text-label-sm text-primary font-semibold" data-cwr="' + id + '">Bawaan</button><button type="button" class="text-label-sm text-on-surface-muted" data-cww="' + id + '" title="Tanpa warna">Putih</button></div>').join('') +
+      '<div class="pt-sm border-t border-border flex items-center gap-sm"><div class="w-14 h-14 rounded-md border border-border bg-surface-subtle flex items-center justify-center overflow-hidden shrink-0">' + (logo ? '<img src="' + logo + '" class="max-w-full max-h-full" alt="Logo cover">' : '<span class="text-[10px] text-on-surface-muted text-center">Belum ada logo</span>') + '</div>' +
+        '<div class="flex flex-col gap-xs min-w-0"><span class="text-label-sm">Logo cover utama' + (!own && logo ? ' <span class="text-on-surface-muted">(dari kop sekolah)</span>' : '') + '</span><div class="flex flex-wrap gap-xs"><label class="btn-outline btn-sm cursor-pointer"><input type="file" accept="image/*" class="sr-only" data-clogo>' + ic('upload') + 'Unggah logo</label>' + (own ? '<button type="button" class="btn-ghost btn-sm" data-clogodel>Hapus</button>' : '') + '</div><span data-clogo-st class="text-[11px] text-on-surface-muted"></span></div></div>' +
+      '<div class="pt-sm border-t border-border grid grid-cols-3 gap-xs"><label class="field field-sm"><span>Semester</span>' + opt('cover_semester', [['', 'Otomatis'], [1, '1'], [2, '2']]) + '</label><label class="field field-sm"><span>Dari bulan</span>' + opt('cover_dari', bln) + '</label><label class="field field-sm"><span>Sampai</span>' + opt('cover_sampai', bln) + '</label></div>' +
+      '<p class="text-[11px] text-on-surface-muted">Nama sekolah, kecamatan, kabupaten & provinsi diambil dari <a href="#/pengaturan" class="text-primary font-semibold">Pengaturan › Profil</a>.</p></div>';
+  }
+  function bindCover() {
+    $$('[data-cw]', el).forEach(inp => {
+      inp.oninput = () => $$('[data-doc="' + inp.dataset.cw + '"] .cov-in', el).forEach(n => { n.style.background = inp.value; });
+      inp.onchange = () => { setProfilCover('cover_warna_' + inp.dataset.cw, inp.value); };
+    });
+    $$('[data-cwr]', el).forEach(b => b.onclick = () => { setProfilCover('cover_warna_' + b.dataset.cwr, ''); render(); });
+    $$('[data-cww]', el).forEach(b => b.onclick = () => { setProfilCover('cover_warna_' + b.dataset.cww, '#FFFFFF'); render(); });
+    $$('[data-cp]', el).forEach(sl => sl.onchange = () => { setProfilCover(sl.dataset.cp, sl.value); render(); });
+    const lg = $('[data-clogo]', el);
+    if (lg) lg.onchange = async () => {
+      const f = lg.files[0]; if (!f) return;
+      const st = $('[data-clogo-st]', el); st.innerHTML = SPIN + ' Mengunggah…'; lg.disabled = true;
+      try {
+        const dataUrl = await compressImage(f, 800, 0.92, 'image/png');
+        const r = await api('uploadLogo', { name: f.name.replace(/\.\w+$/, '') + '.png', dataUrl });
+        if (!r.success) throw new Error(r.message);
+        B().logos[r.data.id] = dataUrl; setProfilCover('cover_logo', r.data.id); toast('Logo cover diunggah.'); render();
+      } catch (e) { st.textContent = 'Gagal: ' + e.message; lg.disabled = false; }
+    };
+    const del = $('[data-clogodel]', el); if (del) del.onclick = () => { setProfilCover('cover_logo', ''); render(); };
+  }
+
   function render() {
     if (!S.docs) S.docs = new Set(DOCS.filter(d => d.def).map(d => d.id));
     if (!S.paper) S.paper = profil('kertas', 'A4');
@@ -44,7 +87,7 @@ const CetakPage = (() => {
           '<div class="flex items-center justify-between gap-sm pt-xs border-t border-border"><span class="text-label-sm">Kertas:</span><div class="seg"><button type="button" data-paper="A4" class="' + (S.paper === 'A4' ? 'on' : '') + '">A4</button><button type="button" data-paper="F4" class="' + (S.paper === 'F4' ? 'on' : '') + '">F4</button></div></div>' +
           '<div class="bg-status-final-bg/50 border border-accent-teal/30 rounded-md p-sm flex flex-col gap-xs"><span class="text-label-sm font-semibold text-status-final-text">Sumber Data Periodik</span>' + used + '</div>' +
           '<div class="flex flex-col gap-sm pt-xs"><button type="button" class="btn-primary w-full h-11" data-act="print">' + ic('printer') + 'Cetak Semua</button><button type="button" class="btn-outline w-full" data-act="pdf">' + ic('download', 'w-4 h-4 text-primary') + 'Simpan PDF</button>' +
-          '<div class="grid grid-cols-2 gap-sm"><a href="#/modal/' + t.id + '" class="btn-ghost btn-sm w-full">' + ic('receipt') + 'Rekap Modal</a><a href="#/pfk/' + t.id + '" class="btn-ghost btn-sm w-full">' + ic('receipt') + 'Rekap PFK</a><a href="#/kwitansi/' + t.id + '" class="btn-ghost btn-sm w-full col-span-2">' + ic('file') + 'Kwitansi Dinas</a></div><a href="#/impor/edit/' + t.id + '" class="btn-ghost w-full">' + ic('pencil') + 'Ubah data bulan ini</a></div></div></aside>' +
+          '<div class="grid grid-cols-2 gap-sm"><a href="#/modal/' + t.id + '" class="btn-ghost btn-sm w-full">' + ic('receipt') + 'Rekap Modal</a><a href="#/pfk/' + t.id + '" class="btn-ghost btn-sm w-full">' + ic('receipt') + 'Rekap PFK</a><a href="#/kwitansi/' + t.id + '" class="btn-ghost btn-sm w-full col-span-2">' + ic('file') + 'Kwitansi Dinas</a></div><a href="#/impor/edit/' + t.id + '" class="btn-ghost w-full">' + ic('pencil') + 'Ubah data bulan ini</a></div></div>' + coverCard() + '</aside>' +
       '<main class="flex-1 min-w-0 bg-preview-canvas flex flex-col lg:h-full">' +
         '<div class="shrink-0 flex flex-wrap items-center justify-between gap-sm px-md py-sm bg-surface border-b border-border text-label-sm">' +
           '<div class="flex items-center gap-xs"><button type="button" data-zoom="-0.1" class="btn-outline btn-sm w-9 !px-0 text-title-md" aria-label="Perkecil" title="Perkecil (Ctrl + gulir)">−</button>' +
@@ -61,6 +104,7 @@ const CetakPage = (() => {
     applyZoom(!S.userZoom);
     $('[data-c="id"]', el).onchange = e => { S.id = e.target.value; history.replaceState(null, '', '#/cetak/' + S.id); render(); };
     $$('[data-doc]', el).forEach(cb => cb.onchange = () => { cb.checked ? S.docs.add(cb.dataset.doc) : S.docs.delete(cb.dataset.doc); render(); });
+    bindCover();
     $('[data-act="all"]', el).onclick = () => { S.docs = sel.length === DOCS.length ? new Set() : new Set(DOCS.filter(d => !(d.id === 'modal' && modalBad)).map(d => d.id)); render(); };
     $$('[data-paper]', el).forEach(b => b.onclick = () => { S.paper = b.dataset.paper; render(); });
     $$('[data-zoom]', el).forEach(b => b.onclick = () => setZoom((S.zoom || 1) + +b.dataset.zoom));
